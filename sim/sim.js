@@ -1,0 +1,87 @@
+/*
+ * Balance simulator: loads the real engine + content (from index.html script order, skipping UI)
+ * and plays with a greedy bot.
+ * Usage: node sim/sim.js [hours=6] [clickInterval=2] [fishEvery=12 (0 = never fish)] [catalysts=1]
+ */
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const scripts = [...html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)].filter((m) => !m[2].includes('data-browser-only')).map((m) => m[1]);
+for (const s of scripts) vm.runInThisContext(fs.readFileSync(path.join(root, s), 'utf8'), { filename: s });
+
+const ETT = globalThis.ETT, U = ETT.util, R = ETT.registry;
+const hours = Number(process.argv[2] || 6);
+const clickEvery = Number(process.argv[3] || 2);
+const fishEvery = Number(process.argv[4] ?? 12);
+const useCatalysts = Number(process.argv[5] ?? 1) === 1;
+const quiet = process.env.SIM_QUIET === '1';
+ETT.init(null);
+
+const dt = 0.5;
+let t = 0, lastClick = 0, lastLog = 0, lastFish = 0;
+const log = (msg) => console.log(`[${U.fmtTime(t).padStart(10)}] ${msg}`);
+ETT.on('prestige', ({ count, time }) => log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`));
+ETT.on('goal', (gl) => log(`*** GOAL "${gl.name}" reached ***`));
+if (!quiet) ETT.on('achievement', (a) => log(`  ach: ${a.name}`));
+const used = {};
+ETT.on('buffStart', (d) => (used[d.id] = (used[d.id] || 0) + 1));
+
+// ---- catalyst bot: pick the best grade affordable with ~60s of stockpiled flesh, pause trade, craft, insert
+const recipes = R.recipes.filter((r) => r.id.startsWith('craft_catalyst'));
+function totalNeed(recipe, res) {
+  let n = 0;
+  for (const [id, need] of ETT.recipeInputs(recipe)) {
+    if (id === res) n += need;
+    const sub = recipes.find((r) => r.outputs[id]);
+    if (sub) n += need * Math.max(0, totalNeed(sub, res));
+  }
+  return n;
+}
+function craftChain(recipe) {
+  for (const [id, need] of ETT.recipeInputs(recipe)) {
+    const sub = recipes.find((r) => r.outputs[id]);
+    if (sub) while (ETT.S.res[id] < need) { if (!craftChain(sub)) return false; }
+  }
+  return ETT.craft(recipe.id, 1) === 1;
+}
+let target = null;
+function catalystBot() {
+  if (!useCatalysts || ETT.activeBuff('catalyst')) return;
+  const butcher = ETT.S.conv.butcher;
+  const owned = [...R.buffs].reverse().find((d) => ETT.canActivate(d));
+  if (owned) { ETT.activateBuff(owned.id); return; }
+  if (!target) {
+    const rate = ETT.rateOf('flesh');
+    target = [...recipes].reverse().find((r) => ETT.isUnlocked(r) && totalNeed(r, 'flesh') <= rate * 60 && totalNeed(r, 'crystal') <= ETT.S.res.crystal) || null;
+    if (!target) return;
+    butcher.auto = false; // stockpile
+  }
+  if (ETT.S.res.flesh >= totalNeed(target, 'flesh')) {
+    if (craftChain(target)) ETT.activateBuff('buff_' + Object.keys(target.outputs)[0]);
+    target = null;
+    butcher.auto = true;
+  }
+}
+ETT.on('prestige', () => { target = null; ETT.S.conv.butcher.auto = true; });
+
+while (t < hours * 3600) {
+  ETT.tick(dt); t += dt;
+  const auto = ETT.autoUnlocked(ETT.def('butcher'));
+  if ((!auto || !ETT.S.conv.butcher.auto) && !target && t - lastClick >= clickEvery) { ETT.convert('butcher'); lastClick = t; }
+  if (ETT.canPrestige(ETT.def('world'))) { ETT.prestige('world'); continue; }
+  catalystBot();
+  const fishing = ETT.def('fishing');
+  if (fishEvery > 0 && ETT.isUnlocked(fishing) && t - lastFish >= fishEvery) {
+    lastFish = t;
+    ETT.activityResult('fishing', Math.random() < 0.3 ? 'perfect' : Math.random() < 0.85 ? 'good' : 'miss');
+  }
+  ETT.maxAll();
+  if (!quiet && t - lastLog >= 600) {
+    lastLog = t;
+    const S = ETT.S;
+    log(`EM ${U.fmt(S.res.emerald)} | W${S.prestige.world + 1} | TT ${S.gen.tt.bought}/${ETT.prestigeReq(ETT.def('world')).need} lv${S.upg.ttLevel} | Sp ${S.gen.spawner.bought} SG ${S.gen.spawnerGen.bought} | crystal ${U.fmt(S.res.crystal)} books ${R.resources.filter((r) => r.id.startsWith('book_')).map((r) => S.res[r.id]).join('/')}`);
+  }
+  if (ETT.S.goals.eternal) break;
+}
+log('catalysts used: ' + JSON.stringify(used));
+log('done');

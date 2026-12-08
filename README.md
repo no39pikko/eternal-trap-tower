@@ -1,0 +1,108 @@
+# Eternal Trap Tower
+
+マイクラの天空トラップタワーがモチーフのインクリメンタルゲーム。腐った肉を集めて **1e308 エメラルド** を目指す。
+
+## 遊び方
+- `index.html` をブラウザで直接開くだけで動く（ビルド不要・依存なし）
+- またはローカルサーバー: `node tools/serve.js` → http://localhost:5177
+- ホットキー: `C` 交易 / `M` Max All / `1`〜`5` 各設備を次の10個まで（Shift で1個）/ `T` TTレベル最大
+- 10秒ごとにオートセーブ。オフライン進行は最大24時間ぶん
+
+## ファイル構成
+
+```
+js/engine/   ← 汎用エンジン。ゲームの中身を一切知らない
+  util.js      数値表示・softcap・コスト曲線
+  core.js      レジストリ / ステート / stat(倍率)システム / tick / 購入 / プレステージ / 実績
+  crafting.js  レシピ（クラフト）と時限バフ（消費アイテム）
+  activities.js ドロップテーブルとタイミング系ミニゲーム（釣り）
+  save.js      セーブ・ロード・エクスポート（古いセーブに新コンテンツの初期値を自動マージ）
+js/content/  ← ゲームの中身はすべてここ（データ定義）
+  tower.js     資源・肉屋・TT・ビルダー・スポナー・アップグレード
+  world.js     New World（1層目のプレステージ）とバランス定数 BAL
+  catalysts.js スポナー触媒 I〜V（World 5 解禁、IV〜V はクリスタルが必要）
+  fishing.js   釣り（World 7 解禁）・エンチャント本・素材・Auto-Fishing Rod
+  achievements.js  実績と最終ゴール
+  layout.js    タブとパネルの配置
+js/ui/ui.js  ← レジストリから画面を自動生成する汎用UI
+sim/         ← バランス検証用のボット（本物のエンジン+コンテンツをNodeで動かす）
+```
+
+## コンテンツの足し方
+
+新しい設備・アップグレード・プレステージ層は **定義を1つ書くだけ**で、UI・購入・セーブ・ホットキー・倍率内訳ツールチップに自動で反映される。
+
+```js
+// 例: エンチャント台（TTの出力を上げるアップグレード）
+ETT.define.upgrade({
+  id: 'enchant', panel: 'production', name: 'Enchanting Table', icon: '📖',
+  desc: 'Looting enchantments on every tower.',
+  unlock: (g) => g.get('world') >= 3,
+  cost: { currency: 'emerald', base: 1e12, mult: 100 },
+  effects: [{ stat: 'gen.tt.mult', value: (lvl) => Math.pow(2, lvl) }],
+  describe: (lvl, g) => `Trap Towers ×${g.fmt(Math.pow(2, lvl))}`,
+  resetBy: ['world'], maxAll: true,
+});
+```
+
+新ファイルにした場合は `index.html` の CONTENT 欄に `<script>` を1行足す（sim も同じ並びを自動で読む）。
+
+### 定義の種類
+| 種類 | 要点 |
+|---|---|
+| `resource` | 通貨。`start` 初期値 |
+| `generator` | `produces: { target, rate }` で資源か下位ジェネレーターを生産。`milestone: { every: 10, mult: 2 }` |
+| `upgrade` | レベル制。`maxLevel` 可 |
+| `converter` | 資源→資源の交換（肉屋）。`auto` で自動交易 |
+| `prestige` | `requirement(g)` と `resetBy` タグでリセット範囲を決める。`auto` で自動化 |
+| `recipe` | `inputs` → `outputs`。入力量は関数でも可 |
+| `buff` | `item` を1個消費して `duration` 秒だけ `effects` が有効。`group` ごとに1つだけ |
+| `lootTable` | 重み付きドロップ。重みは quality の関数にできる |
+| `activity` | タイミングミニゲーム。待ち時間・判定幅・ストリーク・自動化を定義 |
+| `achievement` / `goal` | `check(g)` が true で解除 |
+| `tab` / `panel` | 画面配置。定義側の `panel: 'id'` で配置先を指定 |
+
+### stat（倍率）システム
+どの定義も `effects: [{ stat, op, value(source, g) }]` を持てる。`op` は `mult`(既定) / `add` / `pow`。
+エンジンが読む stat 名:
+- `gen.<id>.mult` / `gen.all.mult` … 生産倍率
+- `gen.<id>.milestone` … 10個ボーナスの倍率（既定 2）
+- `cost.<id>.mult` … コスト倍率（値下げ系に）
+- `butcher.eff` / `butcher.interval` … 肉屋のレートと自動交易間隔（converter 定義で名前を指定）
+- `ttLevel.base` … コンテンツ側で使っている独自 stat。自由に新設できる
+
+### コスト曲線
+`cost: { currency, base, mult, step, scaleStart, scaleMult }`
+= `base × mult^floor(n/step)`、さらに `n ≥ scaleStart` から `scaleMult^(k(k+1)/2)` の超指数ソフトキャップ。
+
+### リセット層を増やすとき
+新しいプレステージ `id: 'dimension'` を作り、消したいものの `resetBy` に `'dimension'` を足すだけ。
+`world` 自体も `resetBy: ['dimension']` にすればワールド数もリセットされる。
+
+## バランス設計（Antimatter Dimensions から取った肝）
+1. **カスケード生産**: 上位が下位を生む（ビルダー生成機→ビルダー→TT→腐肉）。所持数が時間の多項式で伸びるので、放置でも加速感が出る
+2. **10個ごと×2 & 段階コスト**: 10個単位でコストが跳ね、買い揃えると×2。「あと何個で×2」が常に次の目標になる
+3. **tickspeed = TTレベル**: 全段に掛かる倍率。カスケード全体に効くので実効的に「段数乗」で効く。ここが成長エンジンの本体（TTだけに掛けたら1e35で完全に停滞した）
+4. **Dimension Boost / Galaxy = New World**: リセットと引き換えに恒久倍率。特に「TTレベルの基礎倍率+0.0055/ワールド」が Galaxy 相当で、終盤の雪だるま加速を生む
+5. **実績の小倍率**: 節目ごとに×1.05〜×2
+
+### 持ち越しのルール
+- New World でリセット: エメラルド・腐肉・設備・TTレベル・肉屋
+- 持ち越し: 触媒（在庫と使用中のもの）・釣りの素材・エンチャント本・Auto-Fishing Rod
+- エンチャント本は将来の「sacrifice」層でだけ消える（`resetBy: ['sacrifice']`）
+
+### 検証結果（`node sim/sim.js 6 2 30 1`：2秒ごとにクリック、30秒ごとに釣り、触媒を使う貪欲ボット）
+- 触媒・釣りあり: **約1時間48分で 1e308**
+- 触媒・釣りなし（`node sim/sim.js 6 2 0 0`）: 約4時間07分
+
+#### 触媒・釣り追加前の記録
+- World 2 まで約13分、以降1ワールド7〜14分
+- World 20 前後（約3.5時間）から Galaxy 効果で雪だるま化 → World 20 で Auto New World 解放
+- **約4時間で 1e308 到達**（人間はおそらく5〜7時間）
+
+数値をいじったら `node sim/sim.js 6 2 30 1` で再検証。
+`node sim/tune.js '{"catalysts":{"powers":[1.1,1.2,1.35,1.55,1.8]},"fishing":{"books":{"looting":2}}}' 30` で触媒・本の強さを上書きして比較できる。
+`node sim/grid.js '[{"ttLevelBasePer":0.006}]'` で world.js の BAL を上書きして比較できる。
+
+## 既知の制約
+- 数値は JS の double（上限 約1.79e308）。1e308 の先（Infinity 層など）を作るときは break_infinity.js 等に差し替える必要あり

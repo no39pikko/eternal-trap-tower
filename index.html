@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eternal Trap Tower</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=VT323&family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="top">
+    <div class="title-row">
+      <h1>Eternal Trap Tower</h1>
+      <div id="world-badge"></div>
+    </div>
+    <div id="res-bar"></div>
+    <div id="goal"></div>
+  </header>
+  <nav id="tabs"></nav>
+  <main id="content"></main>
+  <div id="toasts"></div>
+  <div id="modal" hidden></div>
+
+  <!-- ENGINE (generic, no content) -->
+  <script src="js/engine/util.js"></script>
+  <script src="js/engine/core.js"></script>
+  <script src="js/engine/crafting.js"></script>
+  <script src="js/engine/activities.js"></script>
+  <script src="js/engine/save.js"></script>
+  <!-- CONTENT (add new files here) -->
+  <script src="js/content/tower.js"></script>
+  <script src="js/content/world.js"></script>
+  <script src="js/content/catalysts.js"></script>
+  <script src="js/content/fishing.js"></script>
+  <script src="js/content/achievements.js"></script>
+  <script src="js/content/layout.js"></script>
+  <!-- UI + BOOT -->
+  <script src="js/ui/ui.js" data-browser-only></script>
+  <script src="js/main.js" data-browser-only></script>
+</body>
+</html>
