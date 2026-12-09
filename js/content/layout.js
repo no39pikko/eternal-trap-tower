@@ -8,6 +8,7 @@
   D.tab({ id: 'tower', name: 'Tower' });
   D.tab({ id: 'crafting', name: 'Crafting', unlock: (g) => g.get('world') >= 4 });
   D.tab({ id: 'fishing', name: 'Fishing', unlock: (g) => g.get('world') >= 6 });
+  D.tab({ id: 'farm', name: 'Farm', unlock: (g) => g.get('eternity') >= 1 });
   D.tab({ id: 'eternity', name: 'Eternity', unlock: (g) => g.get('eternity') >= 1 });
   D.tab({ id: 'achievements', name: 'Achievements' });
   D.tab({ id: 'stats', name: 'Statistics' });
@@ -31,6 +32,15 @@
   // Fishing
   D.panel({ id: 'pond', tab: 'fishing', title: 'Fishing', area: 'main' });
   D.panel({ id: 'fishInv', tab: 'fishing', title: 'Inventory', area: 'side', type: 'inventory' });
+
+  // Farm
+  D.panel({ id: 'farm', tab: 'farm', title: 'Farm', area: 'main',
+    desc: 'Skeletons drop bones now. Grind them, fertilize your crops (faster AND bigger harvests), sell to the Farmer.' });
+  D.panel({ id: 'farmTools', tab: 'farm', title: 'Composting', area: 'side' });
+  D.panel({ id: 'market', tab: 'farm', title: 'The Farmer', area: 'side',
+    desc: 'Crop prices follow your trade rate.' });
+  D.panel({ id: 'farmUpgrades', tab: 'farm', title: 'Farm Upgrades', area: 'full', desc: 'Paid in crops. Permanent.' });
+  D.panel({ id: 'farmInv', tab: 'farm', title: 'Barn', area: 'side', type: 'inventory', group: 'farm' });
 
   // Eternity
   D.panel({ id: 'etree', tab: 'eternity', title: 'Eternity Tree', type: 'tree', tree: 'eternity',

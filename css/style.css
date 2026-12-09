@@ -214,3 +214,17 @@ h3 { font-size: 22px; margin: 14px 0 4px; color: var(--gold); }
 .tnode.owned { background: #2b2140; border-color: #8f62d6; color: var(--text); }
 .tnode.owned .node-cost { visibility: hidden; }
 .tnode:not(.owned):not(.available) { opacity: .45; }
+
+/* ---------- farm ---------- */
+.seeds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.seed.active { outline: 3px solid var(--gold); }
+.field-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.plots { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 8px; }
+.plot { background: #5a3a1e; border: 3px solid; border-color: #7a5230 #3a2410 #3a2410 #7a5230; color: #fff; font-family: inherit; font-size: 16px; padding: 6px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.plot:hover { filter: brightness(1.15); }
+.plot.empty { opacity: .75; }
+.plot.ripe { border-color: var(--gold); box-shadow: 0 0 8px var(--gold); }
+.plot-ico { font-size: 30px; text-align: center; }
+.plot .bar { height: 8px; }
+.plot-txt { font-size: 14px; text-align: center; min-height: 16px; }
+.res.bone .res-name { color: #e8e4d0; }

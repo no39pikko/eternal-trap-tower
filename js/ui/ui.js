@@ -73,7 +73,8 @@
         const st = ETT.S.gen[d.id];
         setText(amount, U.fmtInt(st.amount) + (st.amount - st.bought >= 1 ? '' : ''));
         const into = ETT.rateOf(d.id);
-        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : d.produces ? `→ ${U.fmt(d.produces.rate * ETT.output(d))} ${ETT.def(d.produces.target).short || ETT.def(d.produces.target).name}/s` : '');
+        const outs = ETT.outputsOf(d);
+        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : outs.length ? outs.map((p) => `→ ${U.fmt(p.rate * ETT.output(d))} ${ETT.def(p.target).short || ETT.def(p.target).name}/s`).join(' ') : '');
         setText(mult, `×${U.fmt(ETT.genMult(d))}`);
         mult.title = `Milestones: ×${U.fmt(ETT.milestoneMult(d))}\n` + breakdown(`gen.${d.id}.mult`) + '\n— global —\n' + breakdown('gen.all.mult');
         setText(effect, d.describe ? d.describe(st.amount, g) : '');
@@ -115,7 +116,7 @@
   UI.renderers.converters = (d) => {
     const from = ETT.def(d.from), to = ETT.def(d.to);
     const rate = h('div', { class: 'conv-rate' }), gain = h('span', { class: 'gain' });
-    const btn = h('button', { class: 'btn big', onclick: () => ETT.convert(d.id) }, h('span', {}, `Trade ${from.name}`, d.hotkey ? h('kbd', {}, d.hotkey) : null), gain);
+    const btn = h('button', { class: 'btn big', onclick: () => ETT.convert(d.id) }, h('span', {}, `${d.verb || 'Trade'} ${from.name}`, d.hotkey ? h('kbd', {}, d.hotkey) : null), gain);
     const bar = h('div', { class: 'bar-fill' }), barText = h('span', { class: 'bar-text' });
     const autoBox = h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => (ETT.S.conv[d.id].auto = e.target.checked) }), ' Auto-Trade');
     const autoLock = h('div', { class: 'locktext' }, (d.auto && d.auto.unlockText) || '');
@@ -217,6 +218,53 @@
         setText(state, mine ? 'ACTIVE' : '');
         setText(label, active && !mine ? 'Replace' : 'Insert');
         btn.disabled = !ETT.canActivate(d);
+      },
+    };
+  };
+
+  // ------------------------------------------------------------ fields (farming)
+  UI.renderers.fields = (d) => {
+    const seeds = h('div', { class: 'seeds' });
+    const grid = h('div', { class: 'plots' });
+    const fert = ETT.def(d.fertilizer);
+    const replant = h('label', { class: 'check' }, h('input', { type: 'checkbox', onchange: (e) => (ETT.S.field[d.id].autoReplant = e.target.checked) }), ' Auto-replant');
+    const fertInfo = h('span', { class: 'desc' });
+    const bar = h('div', { class: 'btn-row field-btns' },
+      h('button', { class: 'btn', onclick: () => ETT.fieldAll(d.id, 'plant') }, 'Plant all'),
+      h('button', { class: 'btn', onclick: () => ETT.fieldAll(d.id, 'fertilize') }, `Fertilize all ${fert.icon || ''}`),
+      h('button', { class: 'btn', onclick: () => ETT.fieldAll(d.id, 'harvest') }, 'Harvest all'), replant);
+    const el = h('div', { class: 'field' }, seeds, bar, fertInfo, grid);
+    let seedEls = [], plotEls = [];
+    const plotEl = (i) => {
+      const ico = h('div', { class: 'plot-ico' }), txt = h('div', { class: 'plot-txt' }), fill = h('div', { class: 'bar-fill' });
+      const b = h('button', { class: 'plot', onclick: () => {
+        const p = ETT.plots(d.id)[i];
+        if (!p.crop) ETT.plant(d.id, i); else if (ETT.plotRipe(p)) ETT.harvest(d.id, i); else ETT.fertilize(d.id, i);
+      } }, ico, h('div', { class: 'bar' }, fill), txt);
+      return { b, ico, txt, fill };
+    };
+    return {
+      el, def: d, visible: () => ETT.isUnlocked(d),
+      update() {
+        const crops = ETT.cropsOf(d.id).filter(ETT.cropUnlocked), sel = ETT.selectedSeed(d.id);
+        if (seedEls.length !== crops.length) {
+          seeds.innerHTML = '';
+          seedEls = crops.map((c) => { const b = h('button', { class: 'btn small seed', onclick: () => (ETT.S.field[d.id].seed = c.id), title: `${c.name}: grows in ${U.fmtTime(c.growTime)}` }, c.icon, ' ', c.name); seeds.append(b); return [c, b]; });
+        }
+        seedEls.forEach(([c, b]) => toggle(b, 'active', c.id === sel));
+        const plots = ETT.plots(d.id);
+        while (plotEls.length < plots.length) { const pe = plotEl(plotEls.length); grid.append(pe.b); plotEls.push(pe); }
+        const speed = ETT.stat(d.speedStat || `field.${d.id}.speed`);
+        plots.forEach((p, i) => {
+          const pe = plotEls[i], c = p.crop && ETT.def(p.crop), ripe = ETT.plotRipe(p);
+          setText(pe.ico, c ? (ripe ? c.icon : p.progress > 0.5 ? '🌿' : '🌱') : '🟫');
+          pe.fill.style.width = (p.crop ? p.progress * 100 : 0) + '%';
+          setText(pe.txt, !c ? 'Empty: click to plant' : ripe ? `Harvest ${U.fmt(ETT.plotYield(d.id, p))}` :
+            `${U.fmtTime((1 - p.progress) * c.growTime / speed)} · ${fert.icon || ''}${U.fmt(p.meal)}`);
+          toggle(pe.b, 'ripe', ripe); toggle(pe.b, 'empty', !c);
+        });
+        replant.firstChild.checked = ETT.S.field[d.id].autoReplant;
+        setText(fertInfo, `Click a growing plot to spend ${Math.round(d.fertFraction * 100)}% of your ${fert.name} on it (more growth AND a bigger harvest). ${d.autoHarvest && d.autoHarvest(g) ? 'Hopper: auto-harvesting.' : ''}`);
       },
     };
   };
@@ -346,9 +394,9 @@
         lines.forEach(([ln, r]) => ln.classList.toggle('on', ETT.nodeOwned(r)));
       } };
     },
-    inventory() {
+    inventory(p) {
       const box = h('div', { class: 'inventory' });
-      const list = R.resources.filter((r) => r.inventory);
+      const list = R.resources.filter((r) => r.inventory && r.group === p.group); // panel.group picks which items it shows
       const any = () => list.some((r) => ETT.S.res[r.id] > 0);
       return { el: box, visible: () => true, update() {
         const rows = list.filter((r) => ETT.S.res[r.id] > 0).map((r) =>

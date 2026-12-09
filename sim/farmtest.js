@@ -1,0 +1,23 @@
+// Smoke test for farming: node sim/farmtest.js
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+for (const m of html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)) if (!m[2].includes('data-browser-only')) vm.runInThisContext(fs.readFileSync(path.join(root, m[1]), 'utf8'), { filename: m[1] });
+const ETT = globalThis.ETT, U = ETT.util;
+ETT.init(null);
+ETT.S.prestige.eternity = 1;
+ETT.S.gen.tt.amount = 100; ETT.S.gen.tt.bought = 100;
+for (let i = 0; i < 200; i++) ETT.tick(0.5);
+console.log('bones', U.fmt(ETT.S.res.bone), 'flesh', U.fmt(ETT.S.res.flesh));
+ETT.craft('grindBones', Infinity);
+console.log('meal', ETT.S.res.bonemeal, 'plots', ETT.plots('farm').length);
+ETT.fieldAll('farm', 'plant');
+ETT.fieldAll('farm', 'fertilize');
+console.log(JSON.stringify(ETT.plots('farm')));
+for (let i = 0; i < 80; i++) ETT.tick(0.5);
+ETT.fieldAll('farm', 'harvest');
+console.log('wheat', ETT.S.res.crop_wheat, 'replanted', ETT.plots('farm').map((p) => p.crop));
+const em0 = ETT.S.res.emerald; ETT.convert('sell_wheat');
+console.log('emerald gained', U.fmt(ETT.S.res.emerald - em0), 'farm.price', U.fmt(ETT.stat('farm.price')));
+ETT.resetLayer('world');
+console.log('after world: wheat', ETT.S.res.crop_wheat, 'bones', ETT.S.res.bone, 'plots', ETT.plots('farm').map((p) => p.crop));

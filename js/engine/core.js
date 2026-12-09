@@ -195,10 +195,12 @@
   ETT.genMult = (d) => ETT.milestoneMult(d) * ETT.stat(`gen.${d.id}.mult`) * ETT.stat('gen.all.mult');
   ETT.output = (d) => Math.min(U.MAX, ETT.S.gen[d.id].amount * ETT.genMult(d));
 
+  /** A generator's active outputs. produces: { target, rate } or an array of them, each with an optional unlock(g). */
+  ETT.outputsOf = (d) => (d.produces ? [].concat(d.produces).filter((p) => !p.unlock || p.unlock(g)) : []);
   /** Per-second production flowing into `targetId` from all generators. */
   ETT.rateOf = function (targetId) {
     let r = 0;
-    for (const d of R.generators) if (d.produces && d.produces.target === targetId) r += d.produces.rate * ETT.output(d);
+    for (const d of R.generators) for (const p of ETT.outputsOf(d)) if (p.target === targetId) r += p.rate * ETT.output(d);
     return Math.min(r, U.MAX);
   };
 
@@ -369,7 +371,7 @@
     const deltas = [];
     for (const d of R.generators) {
       if (!d.produces || !S.gen[d.id].amount) continue;
-      deltas.push([d.produces.target, d.produces.rate * ETT.output(d) * dt]);
+      for (const p of ETT.outputsOf(d)) deltas.push([p.target, p.rate * ETT.output(d) * dt]);
     }
     for (const [target, amt] of deltas) {
       const td = ETT.def(target);
