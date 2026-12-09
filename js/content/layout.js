@@ -45,7 +45,10 @@
   // Eternity
   D.panel({ id: 'etree', tab: 'eternity', title: 'Eternity Tree', type: 'tree', tree: 'eternity',
     desc: 'Spend Eternal Points. A node needs every node it is connected to above it. Bought nodes are permanent.' });
-  D.panel({ id: 'eternityShop', tab: 'eternity', title: 'Eternal Upgrades', area: 'full', include: ['epMult'] });
+  D.panel({ id: 'eternityShop', tab: 'eternity', title: 'Eternal Upgrades', area: 'full', include: ['epMult', 'breakInfinity'] });
+  D.panel({ id: 'theEnd', tab: 'eternity', title: 'The End', area: 'full',
+    unlock: (g) => g.get('breakInfinity') >= 1,
+    desc: 'Bought with Eternal Points, kept forever. Ender Power multiplies ALL production, but empties on Eternity (structures fall back to what you bought).' });
 
   D.panel({ id: 'ach', tab: 'achievements', title: 'Achievements', type: 'achievements' });
   D.panel({ id: 'stat', tab: 'stats', title: 'Statistics', type: 'stats' });

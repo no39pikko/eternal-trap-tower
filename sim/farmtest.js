@@ -6,7 +6,7 @@ for (const m of html.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)) if (!
 const ETT = globalThis.ETT, U = ETT.util;
 ETT.init(null);
 ETT.S.prestige.eternity = 1;
-ETT.S.gen.tt.amount = 100; ETT.S.gen.tt.bought = 100;
+ETT.S.gen.tt.amount = ETT.B(100); ETT.S.gen.tt.bought = 100;
 for (let i = 0; i < 200; i++) ETT.tick(0.5);
 console.log('bones', U.fmt(ETT.S.res.bone), 'flesh', U.fmt(ETT.S.res.flesh));
 ETT.craft('grindBones', Infinity);

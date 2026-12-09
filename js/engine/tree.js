@@ -14,11 +14,11 @@
 
   ETT.nodeOwned = (d) => !!ETT.S.tree[d.id];
   ETT.nodeAvailable = (d) => !ETT.nodeOwned(d) && d.requires.every((r) => ETT.S.tree[r]);
-  ETT.canBuyNode = (d) => ETT.nodeAvailable(d) && ETT.S.res[d.cost.currency] >= d.cost.amount;
+  ETT.canBuyNode = (d) => ETT.nodeAvailable(d) && ETT.S.res[d.cost.currency].gte(d.cost.amount);
   ETT.buyNode = function (id) {
     const d = ETT.def(id);
     if (!ETT.canBuyNode(d)) return false;
-    ETT.S.res[d.cost.currency] -= d.cost.amount;
+    ETT.S.res[d.cost.currency] = ETT.S.res[d.cost.currency].sub(d.cost.amount);
     ETT.S.tree[d.id] = 1;
     ETT.invalidate();
     ETT.emit('treeNode', d);

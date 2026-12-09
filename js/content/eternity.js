@@ -7,6 +7,16 @@
 (function () {
   const D = ETT.define;
   const TARGET = 1e308;
+  const BAL = Object.assign({ breakCost: 20, epDiv: 308, epOffset: 0.75 }, ((globalThis.ETT_TUNE || {}).eternity || {}));
+  const broken = (g) => g.get('breakInfinity') >= 1;
+  /** EP for an Eternity right now. Before Break Infinity emeralds stop at 1e308 → 1 base EP.
+   *  After: 10^(log10(emeralds)/308 − 0.75), the Antimatter Dimensions Infinity-Point formula. */
+  const epGain = (g) => {
+    const lg = g.B(g.get('emerald')).log10();
+    const base = broken(g) && lg > 0 ? g.B(10).pow(lg / BAL.epDiv - BAL.epOffset).floor().max(1) : g.B(1);
+    return base.mul(g.stat('ep.gain')).floor();
+  };
+  ETT.epGain = () => epGain(ETT.g);
 
   D.resource({ id: 'ep', name: 'Eternal Points', short: 'EP', icon: '♾️', start: 0, cls: 'ep',
     unlock: (g) => g.get('eternity') >= 1 || g.get('ep') > 0 });
@@ -16,13 +26,13 @@
     desc: 'Collapse everything into an Eternal Point. Worlds, towers, emeralds and catalysts reset — fishing loot, books and achievements stay.',
     unlock: (g) => g.best('emerald') >= TARGET || g.get('eternity') >= 1,
     requirement: () => ({ id: 'emerald', by: 'resource', need: TARGET }),
-    gain: { resource: 'ep', amount: (g) => g.stat('ep.gain') },
+    gain: { resource: 'ep', amount: epGain },
     effects: [
       // perks of having done at least one Eternity
       { stat: 'butcher.interval', value: () => 1e-9 }, // Auto-Trade at max speed from the start (continuous)
     ],
     describe: (n, g) => [
-      `+${g.fmt(g.stat('ep.gain'))} Eternal Point${g.stat('ep.gain') === 1 ? '' : 's'}`,
+      `+${g.fmt(epGain(g))} Eternal Point${epGain(g).eq(1) ? '' : 's'}` + (broken(g) ? ' (grows with emeralds past 1e308)' : ''),
       n === 0 ? 'Unlocks: max-speed Auto-Trade from the start' : null,
       n === 0 ? 'Unlocks: autobuyers for every tower & upgrade' : null,
       n === 0 ? 'Unlocks: the Eternity Tree' : null,
@@ -32,6 +42,17 @@
   });
 
   ETT.config.autobuy = { unlock: (g) => g.get('eternity') >= 1 };
+
+  // ------------------------------------------------------------ Break Infinity
+  // Until it is bought, every amount stops at ~1.8e308 (the old JavaScript limit). After: no limit.
+  ETT.config.cap = (g) => (broken(g) ? Infinity : ETT.util.MAX);
+  D.upgrade({
+    id: 'breakInfinity', panel: 'eternity', name: 'Break Infinity', icon: '💥',
+    desc: 'Emeralds (and everything else) can go past 1e308. Eternal Points then scale with your emeralds. Unlocks the End.',
+    unlock: (g) => g.get('eternity') >= 1 && ETT.treeNodes('eternity').every((n) => g.get(n.id)),
+    cost: { currency: 'ep', base: BAL.breakCost, mult: 1 }, maxLevel: 1, autobuy: false,
+    describe: (lvl, g) => (lvl ? 'Infinity is broken.' : 'Needs the full Eternity Tree.'),
+  });
 
   // repeatable EP multiplier (AD "IP ×2")
   D.upgrade({
@@ -90,6 +111,10 @@
   ETT.define.achievement({ id: 'a_eternity1', icon: '♾️', name: 'Beyond The Void', desc: 'Reach Eternity.', check: (g) => g.get('eternity') >= 1 });
   ETT.define.achievement({ id: 'a_eternity5', icon: '♾️', name: 'Groundhog Tower', desc: 'Eternity 5 times.', check: (g) => g.get('eternity') >= 5,
     effects: [{ stat: 'ep.gain', value: () => 2 }], rewardText: 'EP ×2' });
+  ETT.define.achievement({ id: 'a_break', icon: '💥', name: 'Infinity Is Just A Number', desc: 'Hold 1e309 emeralds.',
+    check: (g) => g.B(g.get('emerald')).gte('1e309') });
+  ETT.define.achievement({ id: 'a_e1000', icon: '🌌', name: 'Way Past The Void', desc: 'Hold 1e1000 emeralds.',
+    check: (g) => g.B(g.get('emerald')).gte('1e1000'), effects: [{ stat: 'ep.gain', value: () => 2 }], rewardText: 'EP ×2' });
   ETT.define.achievement({ id: 'a_tree', icon: '🌳', name: 'Fully Grown', desc: 'Buy every Eternity Tree node.',
     check: (g) => ETT.treeNodes('eternity').every((n) => g.get(n.id)) });
 })();

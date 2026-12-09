@@ -19,9 +19,9 @@ const maxEternities = Number(process.env.SIM_ETERNITIES || 0); // 0 = stop at fi
 ETT.init(null);
 
 const dt = 0.5;
-let t = 0, lastClick = 0, lastLog = 0, lastFish = 0;
+let t = 0, lastClick = 0, lastLog = 0, lastFish = 0, lastGain = ETT.B(1);
 const log = (msg) => console.log(`[${U.fmtTime(t).padStart(10)}] ${msg}`);
-ETT.on('prestige', ({ def, count, time, gain }) => { if (def.id === 'eternity') log(`=== ETERNITY ${count} (took ${U.fmtTime(time)}, +${gain} EP, total EP ${ETT.S.res.ep})`); else if (!quiet || maxEternities === 0) log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`); });
+ETT.on('prestige', ({ def, count, time, gain }) => { if (def.id === 'eternity') log(`=== ETERNITY ${count} (took ${U.fmtTime(time)}, +${U.fmt(gain)} EP, total EP ${U.fmt(ETT.S.res.ep)})`); else if (!quiet || maxEternities === 0) log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`); });
 ETT.on('goal', (gl) => log(`*** GOAL "${gl.name}" reached ***`));
 if (!quiet) ETT.on('achievement', (a) => log(`  ach: ${a.name}`));
 const used = {};
@@ -83,11 +83,24 @@ while (t < hours * 3600) {
     log(`EM ${U.fmt(S.res.emerald)} | W${S.prestige.world + 1} | TT ${S.gen.tt.bought}/${ETT.prestigeReq(ETT.def('world')).need} lv${S.upg.ttLevel} | Sp ${S.gen.spawner.bought} SG ${S.gen.spawnerGen.bought} | crystal ${U.fmt(S.res.crystal)} books ${R.resources.filter((r) => r.id.startsWith('book_')).map((r) => S.res[r.id]).join('/')}`);
   }
   if (ETT.S.goals.eternal && !maxEternities) break;
-  if (maxEternities && ETT.canPrestige(ETT.def('eternity'))) {
+  // Before Break Infinity: Eternity as soon as possible. After: when the EP gain has grown 1.5× over the last one (or 15 min passed).
+  const broken = ETT.S.upg.breakInfinity >= 1;
+  const lt = ETT.S.stats.layerTime.eternity;
+  if (maxEternities && ETT.canPrestige(ETT.def('eternity')) &&
+      (!broken || (lt > 60 && ETT.epGain().gte(lastGain.mul(1.5))) || lt > 900)) {
+    const gainNow = ETT.epGain(), emNow = ETT.S.res.emerald;
     ETT.prestige('eternity');
+    lastGain = gainNow;
+    if (broken) log(`    em ${U.fmt(emNow)}  EP ${U.fmt(ETT.S.res.ep)}  ender ${['enderEye', 'endPortal', 'endGateway', 'endCity'].map((id) => ETT.S.gen[id].bought).join('/')}`);
     target = null;
     for (let k = 0; k < 50; k++) { const n = R.treeNodes.filter((x) => ETT.canBuyNode(x)).sort((a, b) => a.cost.amount - b.cost.amount)[0]; if (!n) break; ETT.buyNode(n.id); }
-    ETT.buyMax('epMult');
+    ETT.buy('breakInfinity', 1);
+    const shop = ['epMult', 'enderEye', 'endPortal', 'endGateway', 'endCity'].map(ETT.def);
+    for (let k = 0; k < 10000; k++) { // cheapest first
+      const c = shop.filter((d) => ETT.canAfford(d)).sort((x, y) => ETT.cost(x).cmp(ETT.cost(y)))[0];
+      if (!c || (!ETT.S.upg.breakInfinity && ETT.isUnlocked(ETT.def('breakInfinity')))) break; // save up for Break Infinity
+      ETT.buy(c.id, 1);
+    }
     if (ETT.S.prestige.eternity >= maxEternities) break;
   }
 }

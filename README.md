@@ -12,16 +12,22 @@
 
 ```
 js/engine/   ← 汎用エンジン。ゲームの中身を一切知らない
+  big.js       巨大数クラス Big（m×10^e。1e308 を超えられる。Break Infinity 用）
   util.js      数値表示・softcap・コスト曲線
   core.js      レジストリ / ステート / stat(倍率)システム / tick / 購入 / プレステージ / 実績
   crafting.js  レシピ（クラフト）と時限バフ（消費アイテム）
   activities.js ドロップテーブルとタイミング系ミニゲーム（釣り）
+  tree.js      アップグレードツリー（Eternity Tree）
+  farming.js   畑（区画・作物・肥料・収穫）
   save.js      セーブ・ロード・エクスポート（古いセーブに新コンテンツの初期値を自動マージ）
 js/content/  ← ゲームの中身はすべてここ（データ定義）
   tower.js     資源・肉屋・TT・ビルダー・スポナー・アップグレード
   world.js     New World（1層目のプレステージ）とバランス定数 BAL
   catalysts.js スポナー触媒 I〜V（World 5 解禁、IV〜V はクリスタルが必要）
   fishing.js   釣り（World 7 解禁）・エンチャント本・素材・Auto-Fishing Rod
+  eternity.js  Eternity（2層目）・EP・Eternity Tree・Break Infinity
+  farm.js      農業（Eternity 1 解禁）：骨→骨粉→作物→農家に売る／作物で畑を強化
+  ender.js     The End（Break Infinity 後）：EP で買う4段カスケード → Ender Power（AD の Infinity Power 相当）
   achievements.js  実績と最終ゴール
   layout.js    タブとパネルの配置
 js/ui/ui.js  ← レジストリから画面を自動生成する汎用UI
@@ -60,6 +66,8 @@ ETT.define.upgrade({
 | `lootTable` | 重み付きドロップ。重みは quality の関数にできる |
 | `activity` | タイミングミニゲーム。待ち時間・判定幅・ストリーク・自動化を定義 |
 | `achievement` / `goal` | `check(g)` が true で解除 |
+| `treeNode` | `requires` と `cost` を持つツリーのノード |
+| `field` / `crop` | 畑と作物。`fertilizer` で肥料資源、`plots(g)` で区画数 |
 | `tab` / `panel` | 画面配置。定義側の `panel: 'id'` で配置先を指定 |
 
 ### stat（倍率）システム
@@ -86,6 +94,14 @@ ETT.define.upgrade({
 4. **Dimension Boost / Galaxy = New World**: リセットと引き換えに恒久倍率。特に「TTレベルの基礎倍率+0.0055/ワールド」が Galaxy 相当で、終盤の雪だるま加速を生む
 5. **実績の小倍率**: 節目ごとに×1.05〜×2
 
+### 巨大数（Break Infinity）
+- 資源・ジェネレーター所持数・stat・コストはすべて `Big`（`js/engine/big.js`）。`valueOf()` が number を返すので、
+  コンテンツ側の `g.get('emerald') >= 1e6` のような比較はそのまま動く（1.8e308 を超えると Infinity 扱い）
+- 1e308 を超えうる計算は `g.B(x).mul(y).pow(z)` / `.gte('1e1000')` を使う（`Math.pow` だと Infinity になる）
+- Break Infinity 前は `ETT.config.cap` で全量を 1.8e308 に止める
+- セーブは 1e300 までは number、超えたら `"1.5e4000"` 文字列。古いセーブ（Infinity→null）も読める
+- 別系統のカスケード（The End）は `allStat: 'ender.all.mult'` で gen.all.mult から切り離す（自己増幅ループ防止）
+
 ### 持ち越しのルール
 - New World でリセット: エメラルド・腐肉・設備・TTレベル・肉屋
 - 持ち越し: 触媒（在庫と使用中のもの）・釣りの素材・エンチャント本・Auto-Fishing Rod
@@ -94,6 +110,10 @@ ETT.define.upgrade({
 ### 検証結果（`node sim/sim.js 6 2 30 1`：2秒ごとにクリック、30秒ごとに釣り、触媒を使う貪欲ボット）
 - 触媒・釣りあり: **約1時間48分で 1e308**
 - 触媒・釣りなし（`node sim/sim.js 6 2 0 0`）: 約4時間07分
+
+- Break Infinity 込み（`SIM_QUIET=1 SIM_ETERNITIES=40 node sim/sim.js 10 2 30 1`）: Eternity 1 が約1時間48分、
+  ツリー完成→Break Infinity が約4時間（Eternity 22前後）、その後 2.3時間で 1e324 → 1e900 前後（毎時 +250桁くらい）。
+  End City（1e1100）は10時間では未到達 → 調整の余地あり
 
 #### 触媒・釣り追加前の記録
 - World 2 まで約13分、以降1ワールド7〜14分
@@ -105,4 +125,4 @@ ETT.define.upgrade({
 `node sim/grid.js '[{"ttLevelBasePer":0.006}]'` で world.js の BAL を上書きして比較できる。
 
 ## 既知の制約
-- 数値は JS の double（上限 約1.79e308）。1e308 の先（Infinity 層など）を作るときは break_infinity.js 等に差し替える必要あり
+- Big の指数部は double なので上限は約 1e(9e15)。それ以上（e308 の e308 乗）は別実装が要る

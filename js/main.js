@@ -14,8 +14,8 @@
 
   ETT.ui.rebuild();
   if (away > 10) {
-    const gains = ETT.registry.resources.filter((r) => ETT.S.res[r.id] - before[r.id] > 0)
-      .map((r) => `${r.icon} +${U.fmt(ETT.S.res[r.id] - before[r.id])}`).join(' &nbsp; ') || 'Nothing gained.';
+    const gains = ETT.registry.resources.filter((r) => ETT.S.res[r.id].gt(before[r.id]))
+      .map((r) => `${r.icon} +${U.fmt(ETT.S.res[r.id].sub(before[r.id]))}`).join(' &nbsp; ') || 'Nothing gained.';
     ETT.ui.toast(`⏳ Away for ${U.fmtTime(away)}<br>${gains}`, 'gold');
   }
 

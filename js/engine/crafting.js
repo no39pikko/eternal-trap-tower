@@ -16,21 +16,25 @@
   ETT.recipeInputs = (d) => Object.entries(d.inputs).map(([id, v]) => [id, amountOf(v)]);
   /** How many times the recipe can be crafted right now. */
   ETT.craftable = function (d) {
-    if (!ETT.isUnlocked(d)) return 0;
-    let n = Infinity;
-    for (const [id, need] of ETT.recipeInputs(d)) n = Math.min(n, need > 0 ? Math.floor(ETT.S.res[id] / need) : Infinity);
-    return Number.isFinite(n) ? n : 0;
+    if (!ETT.isUnlocked(d)) return ETT.Big.ZERO;
+    let n = null;
+    for (const [id, need] of ETT.recipeInputs(d)) {
+      if (!(need > 0)) continue;
+      const k = ETT.S.res[id].div(need).floor();
+      n = n ? n.min(k) : k;
+    }
+    return n || ETT.Big.ZERO;
   };
   ETT.craft = function (id, qty = 1) {
     const d = ETT.def(id);
-    const n = Math.min(qty, ETT.craftable(d));
-    if (n <= 0) return 0;
-    for (const [rid, need] of ETT.recipeInputs(d)) ETT.S.res[rid] = Math.max(0, ETT.S.res[rid] - need * n);
-    for (const [rid, out] of Object.entries(d.outputs)) ETT.addRes(rid, amountOf(out) * n);
-    ETT.S.stats.totals['craft.' + d.id] = (ETT.S.stats.totals['craft.' + d.id] || 0) + n;
+    const n = ETT.craftable(d).min(qty);
+    if (n.lte(0)) return 0;
+    for (const [rid, need] of ETT.recipeInputs(d)) ETT.S.res[rid] = ETT.S.res[rid].sub(ETT.B(need).mul(n)).max(0);
+    for (const [rid, out] of Object.entries(d.outputs)) ETT.addRes(rid, ETT.B(amountOf(out)).mul(n));
+    ETT.S.stats.totals['craft.' + d.id] = (ETT.S.stats.totals['craft.' + d.id] || 0) + Number(n);
     ETT.invalidate();
-    ETT.emit('craft', { def: d, n });
-    return n;
+    ETT.emit('craft', { def: d, n: Number(n) });
+    return Number(n); // a plain count
   };
 
   // ------------------------------------------------------------ buffs
@@ -48,7 +52,7 @@
   ETT.activateBuff = function (id) {
     const d = ETT.def(id);
     if (!ETT.canActivate(d)) return false;
-    ETT.S.res[d.item] -= 1;
+    ETT.S.res[d.item] = ETT.S.res[d.item].sub(1);
     ETT.S.buffs[groupOf(d)] = { id: d.id, left: ETT.buffDuration(d) };
     ETT.invalidate();
     ETT.emit('buffStart', d);

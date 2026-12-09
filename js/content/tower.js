@@ -9,7 +9,7 @@
 (function () {
   const D = ETT.define;
   const W = ['world', 'eternity']; // things wiped by a New World (and by Eternity)
-  const spawnerEffect = (g) => Math.pow(Math.sqrt(1 + g.output('spawner')), g.stat('spawner.power'));
+  const spawnerEffect = (g) => g.output('spawner').add(1).pow(0.5 * g.stat('spawner.power')); // Big: can pass 1e308
 
   // ------------------------------------------------------------ resources
   D.resource({ id: 'emerald', name: 'Emeralds', short: 'EM', icon: '🟩', start: 10, resetBy: W, cls: 'emerald' });
@@ -56,9 +56,9 @@
     cost: { currency: 'emerald', base: 1000, mult: 10, scaleStart: 120, scaleMult: 1.05 },
     effects: [{
       stat: 'gen.all.mult',
-      value: (lvl, g) => Math.pow(g.stat('ttLevel.base', 1.125), g.softcap(lvl, 100, 0.75)),
+      value: (lvl, g) => g.stat('ttLevel.base', 1.125).pow(g.softcap(lvl, 100, 0.75)),
     }],
-    describe: (lvl, g) => `×${g.fmt(g.stat('ttLevel.base', 1.125), 3)} per level → ×${g.fmt(Math.pow(g.stat('ttLevel.base', 1.125), g.softcap(lvl, 100, 0.75)))}` + (lvl > 100 ? ' (softcapped)' : ''),
+    describe: (lvl, g) => `×${g.fmt(g.stat('ttLevel.base', 1.125), 3)} per level → ×${g.fmt(g.stat('ttLevel.base', 1.125).pow(g.softcap(lvl, 100, 0.75)))}` + (lvl > 100 ? ' (softcapped)' : ''),
     resetBy: W, maxAll: true, hotkey: 't',
   });
 

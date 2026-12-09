@@ -5,7 +5,9 @@
  */
 (function () {
   const ETT = (globalThis.ETT = globalThis.ETT || {});
-  const U = ETT.util;
+  const U = ETT.util, Big = ETT.Big, B = ETT.B;
+  const isZero = (v) => (v instanceof Big ? v.isZero() : !v);
+  ETT.isZero = isZero;
 
   // ---------------------------------------------------------------- registry
   const KINDS = ['resources', 'generators', 'upgrades', 'converters', 'prestiges', 'achievements', 'goals'];
@@ -34,7 +36,7 @@
    *   slot      key in the save state (omit if the kind keeps no per-id state)
    *   fresh(d)  initial per-id state
    *   get(d,S)  the generic numeric value (used by g.get and as the effects source)
-   *   keep(old, fresh)  copy player settings across a reset
+   *   keep(old, fresh, def)  copy player settings across a reset
    */
   const KIND = (ETT.kinds = {});
   ETT.registerKind = function (kind, o) {
@@ -42,8 +44,10 @@
     R[kind] = R[kind] || [];
     ETT.define[o.singular] = (d) => define(kind, d);
   };
-  ETT.registerKind('resources', { singular: 'resource', defaults: { start: 0, resetBy: [], header: true }, slot: 'res', fresh: (d) => d.start, get: (d, S) => S.res[d.id] });
-  ETT.registerKind('generators', { singular: 'generator', defaults: { resetBy: [], milestone: null, maxAll: true, effects: [] }, slot: 'gen', fresh: () => ({ amount: 0, bought: 0 }), get: (d, S) => S.gen[d.id].amount });
+  ETT.registerKind('resources', { singular: 'resource', defaults: { start: 0, resetBy: [], header: true }, slot: 'res', fresh: (d) => B(d.start), get: (d, S) => S.res[d.id] });
+  ETT.registerKind('generators', { singular: 'generator', defaults: { resetBy: [], milestone: null, maxAll: true, effects: [] }, slot: 'gen', fresh: () => ({ amount: Big.ZERO, bought: 0 }), get: (d, S) => S.gen[d.id].amount,
+    // keepBought: a reset puts the amount back to what was bought (AD-style dimensions bought with a prestige currency)
+    keep: (o, f, d) => { if (d.keepBought) { f.bought = o.bought; f.amount = B(o.bought); } } });
   ETT.registerKind('upgrades', { singular: 'upgrade', defaults: { resetBy: [], maxLevel: Infinity, maxAll: false, effects: [] }, slot: 'upg', fresh: () => 0, get: (d, S) => S.upg[d.id] });
   ETT.registerKind('converters', { singular: 'converter', defaults: { resetBy: [], effects: [] }, slot: 'conv', fresh: () => ({ timer: 0, auto: true }), keep: (o, f) => { f.auto = o.auto; } });
   ETT.registerKind('prestiges', { singular: 'prestige', defaults: { resetBy: [], effects: [], confirm: true }, slot: 'prestige', fresh: () => 0, get: (d, S) => S.prestige[d.id] });
@@ -52,6 +56,8 @@
 
   /** Engine modules can run code every tick (after production and converters). */
   ETT.tickHooks = [];
+  /** Engine modules can repair loaded saves (e.g. turn stored numbers back into Bigs): fn(state) */
+  ETT.reviveHooks = [];
   /** Engine modules can add top-level save state: ETT.extraState.key = () => initialValue */
   ETT.extraState = {};
 
@@ -79,7 +85,7 @@
     for (const k in ETT.extraState) s[k] = ETT.extraState[k]();
     R.all.forEach((d) => { if (slotOf(d)) s[slotOf(d)][d.id] = freshEntry(d); });
     R.prestiges.forEach((p) => (s.stats.layerTime[p.id] = 0));
-    R.resources.forEach((r) => (s.stats.best[r.id] = r.start));
+    R.resources.forEach((r) => (s.stats.best[r.id] = B(r.start)));
     return s;
   };
 
@@ -93,8 +99,9 @@
       const slot = KIND[k].slot;
       if (!slot) continue;
       for (const id in loaded[slot] || {}) {
-        if (!(id in s[slot]) || loaded[slot][id] == null) continue;
-        if (typeof s[slot][id] === 'object' && s[slot][id] !== null) Object.assign(s[slot][id], loaded[slot][id]);
+        if (!(id in s[slot])) continue;
+        if (loaded[slot][id] == null) { if (slot === 'res') s.res[id] = U.MAX; continue; } // old saves wrote Infinity as null
+        if (typeof s[slot][id] === 'object' && s[slot][id] !== null && !(s[slot][id] instanceof Big)) Object.assign(s[slot][id], loaded[slot][id]);
         else s[slot][id] = loaded[slot][id];
       }
     }
@@ -107,8 +114,14 @@
     s.settings.autoPrestige = Object.assign({}, (loaded.settings || {}).autoPrestige);
     s.settings.autobuy = Object.assign({}, (loaded.settings || {}).autobuy);
     s.lastTick = loaded.lastTick || Date.now();
-    // JSON turns Infinity/NaN into null — repair numbers
-    for (const k in s.res) if (typeof s.res[k] !== 'number' || Number.isNaN(s.res[k])) s.res[k] = U.MAX;
+    // numbers come back as numbers / "1e400" strings: revive Bigs (old saves stored Infinity as null)
+    for (const k in s.res) s.res[k] = s.res[k] === null ? B(U.MAX) : B(s.res[k]);
+    for (const k in s.gen) s.gen[k].amount = B(s.gen[k].amount);
+    for (const r of R.resources) {
+      if (r.id in s.stats.totals) s.stats.totals[r.id] = B(s.stats.totals[r.id]);
+      s.stats.best[r.id] = B(s.stats.best[r.id] || 0);
+    }
+    for (const f of ETT.reviveHooks) f(s);
     return s;
   };
 
@@ -125,6 +138,7 @@
     unlocked: (id) => ETT.isUnlocked(ETT.def(id)),
     best: (key) => ETT.S.stats.best[key] || 0,
     total: (key) => ETT.S.stats.totals[key] || 0,
+    B, Big, // big numbers: g.B(x).mul(y).pow(z) for values that may pass 1e308
     layerTime: (id) => ETT.S.stats.layerTime[id] || 0,
     played: () => ETT.S.stats.played,
     fmt: (x, d) => U.fmt(x, d),
@@ -149,24 +163,23 @@
     if (!effectIndex) buildEffectIndex();
     if (computing[key]) throw new Error(`[ETT] circular stat "${name}"`);
     computing[key] = true;
-    let add = 0, mult = 1, pow = 1;
+    let add = 0, mult = Big.ONE, pow = 1; // stats are Bigs (valueOf → number for small ones)
     try {
       for (const { d, e } of effectIndex[name] || []) {
         const src = sourceValue(d);
-        if (!src && !e.always) continue;
+        if (isZero(src) && !e.always) continue;
         const v = e.value(src, g, d);
-        if (e.op === 'add') add += v; else if (e.op === 'pow') pow *= v; else mult *= v;
+        if (e.op === 'add') add += Number(v); else if (e.op === 'pow') pow *= Number(v); else mult = mult.mul(v);
       }
     } finally { delete computing[key]; }
-    let out = (base + add) * mult;
-    if (pow !== 1) out = Math.pow(out, pow);
-    if (Number.isNaN(out)) out = 0;
-    return (cache[key] = Math.min(out, U.MAX));
+    let out = B(base + add).mul(mult);
+    if (pow !== 1) out = out.pow(pow);
+    return (cache[key] = out);
   };
   /** List the sources feeding a stat (for tooltips / multiplier breakdowns). */
   ETT.statSources = function (name) {
     if (!effectIndex) buildEffectIndex();
-    return (effectIndex[name] || []).filter(({ d, e }) => sourceValue(d) || e.always)
+    return (effectIndex[name] || []).filter(({ d, e }) => !isZero(sourceValue(d)) || e.always)
       .map(({ d, e }) => ({ def: d, op: e.op || 'mult', value: e.value(sourceValue(d), g, d) }));
   };
 
@@ -188,20 +201,21 @@
   // ---------------------------------------------------------------- generators
   ETT.milestoneMult = function (d) {
     const m = d.milestone;
-    if (!m) return 1;
+    if (!m) return Big.ONE;
     const steps = Math.floor(ETT.S.gen[d.id].bought / m.every);
-    return Math.pow(ETT.stat(`gen.${d.id}.milestone`, m.mult), steps);
+    return ETT.stat(`gen.${d.id}.milestone`, m.mult).pow(steps);
   };
-  ETT.genMult = (d) => ETT.milestoneMult(d) * ETT.stat(`gen.${d.id}.mult`) * ETT.stat('gen.all.mult');
-  ETT.output = (d) => Math.min(U.MAX, ETT.S.gen[d.id].amount * ETT.genMult(d));
+  // allStat: which "global" multiplier applies (default gen.all.mult). A separate chain gets its own, avoiding feedback loops.
+  ETT.genMult = (d) => ETT.milestoneMult(d).mul(ETT.stat(`gen.${d.id}.mult`)).mul(ETT.stat(d.allStat || 'gen.all.mult'));
+  ETT.output = (d) => ETT.S.gen[d.id].amount.mul(ETT.genMult(d));
 
   /** A generator's active outputs. produces: { target, rate } or an array of them, each with an optional unlock(g). */
   ETT.outputsOf = (d) => (d.produces ? [].concat(d.produces).filter((p) => !p.unlock || p.unlock(g)) : []);
   /** Per-second production flowing into `targetId` from all generators. */
   ETT.rateOf = function (targetId) {
-    let r = 0;
-    for (const d of R.generators) for (const p of ETT.outputsOf(d)) if (p.target === targetId) r += p.rate * ETT.output(d);
-    return Math.min(r, U.MAX);
+    let r = Big.ZERO;
+    for (const d of R.generators) for (const p of ETT.outputsOf(d)) if (p.target === targetId) r = r.add(ETT.output(d).mul(p.rate));
+    return r;
   };
 
   // ---------------------------------------------------------------- purchasing (generators & upgrades)
@@ -211,16 +225,18 @@
   // cost.<id>.mult scales the whole price; cost.<id>.scale scales the per-step growth (mult)
   ETT.costAt = (d, n) => {
     const sc = ETT.stat(`cost.${d.id}.scale`);
-    const c = sc === 1 ? d.cost : Object.assign({}, d.cost, { mult: d.cost.mult * sc });
-    return U.costAt(c, n) * ETT.stat(`cost.${d.id}.mult`);
+    const c = sc.eq(1) ? d.cost : Object.assign({}, d.cost, { mult: B(d.cost.mult).mul(sc) });
+    return U.costAt(c, n).mul(ETT.stat(`cost.${d.id}.mult`));
   };
-  ETT.cost = (d) => (ETT.isMaxed(d) ? Infinity : ETT.costAt(d, countOf(d)));
-  ETT.canAfford = (d) => ETT.isUnlocked(d) && !ETT.isMaxed(d) && ETT.S.res[d.cost.currency] >= ETT.cost(d);
+  ETT.cost = (d) => (ETT.isMaxed(d) ? Big.INF : ETT.costAt(d, countOf(d)));
+  // (a currency that hit true infinity would make Max All loop forever: refuse instead)
+  ETT.canAfford = (d) => ETT.isUnlocked(d) && !ETT.isMaxed(d) && ETT.S.res[d.cost.currency].isFinite() && ETT.S.res[d.cost.currency].gte(ETT.cost(d));
 
   function buyOne(d) {
     if (!ETT.canAfford(d)) return false;
-    ETT.S.res[d.cost.currency] -= ETT.cost(d);
-    if (d.kind === 'generators') { ETT.S.gen[d.id].bought++; ETT.S.gen[d.id].amount++; }
+    const cur = d.cost.currency;
+    ETT.S.res[cur] = ETT.S.res[cur].sub(ETT.cost(d)).max(0);
+    if (d.kind === 'generators') { ETT.S.gen[d.id].bought++; ETT.S.gen[d.id].amount = ETT.S.gen[d.id].amount.add(1); }
     else ETT.S.upg[d.id]++;
     ETT.invalidate();
     return true;
@@ -242,11 +258,11 @@
     const list = R.all.filter((d) => d.maxAll && (d.kind === 'generators' || d.kind === 'upgrades'));
     let bought = 0;
     for (let i = 0; i < 100000; i++) {
-      let best = null, bc = Infinity;
+      let best = null, bc = Big.INF;
       for (const d of list) {
         if (!ETT.canAfford(d)) continue;
         const c = ETT.cost(d);
-        if (c < bc) { bc = c; best = d; }
+        if (c.lt(bc)) { bc = c; best = d; }
       }
       if (!best) break;
       buyOne(best); bought++;
@@ -265,32 +281,35 @@
     if (!ETT.autobuyUnlocked()) return;
     const list = R.all.filter((d) => ETT.canAutobuy(d) && ETT.autobuyOn(d));
     for (let i = 0; i < 100000; i++) { // cheapest first, like Max All
-      let best = null, bc = Infinity;
-      for (const d of list) { if (!ETT.canAfford(d)) continue; const c = ETT.cost(d); if (c < bc) { bc = c; best = d; } }
+      let best = null, bc = Big.INF;
+      for (const d of list) { if (!ETT.canAfford(d)) continue; const c = ETT.cost(d); if (c.lt(bc)) { bc = c; best = d; } }
       if (!best) break;
       buyOne(best);
     }
   };
 
   // ---------------------------------------------------------------- resources
+  // Before Break Infinity everything stops at ~1.8e308. Content sets ETT.config.cap(g) -> limit (Big/number).
+  ETT.cap = () => (ETT.config.cap ? ETT.config.cap(g) : U.MAX);
+  ETT.capped = (v) => { const c = ETT.cap(); return c === Infinity ? v : v.min(c); };
   ETT.addRes = function (id, amt) {
     const S = ETT.S;
-    S.res[id] = Math.min(U.MAX, S.res[id] + amt);
-    S.stats.totals[id] = Math.min(U.MAX, (S.stats.totals[id] || 0) + amt);
-    if (S.res[id] > (S.stats.best[id] || 0)) S.stats.best[id] = S.res[id];
+    S.res[id] = ETT.capped(S.res[id].add(amt));
+    S.stats.totals[id] = B(S.stats.totals[id] || 0).add(amt);
+    if (S.res[id].gt(S.stats.best[id] || 0)) S.stats.best[id] = S.res[id];
   };
 
   // ---------------------------------------------------------------- converters
   // { id, from, to, baseRate (from per 1 to), rateStat, auto: { unlock, baseInterval, intervalStat, minInterval } }
-  ETT.convRate = (d) => d.baseRate / ETT.stat(d.rateStat || `conv.${d.id}.eff`);
-  ETT.convPreview = (d) => ETT.S.res[d.from] / ETT.convRate(d);
+  ETT.convRate = (d) => B(d.baseRate).div(ETT.stat(d.rateStat || `conv.${d.id}.eff`));
+  ETT.convPreview = (d) => ETT.S.res[d.from].div(ETT.convRate(d));
   ETT.convert = function (id) {
     const d = ETT.def(id), S = ETT.S;
     if (!ETT.isUnlocked(d)) return 0;
     const amt = S.res[d.from];
-    if (amt <= 0) return 0;
-    const gain = amt / ETT.convRate(d);
-    S.res[d.from] = 0;
+    if (amt.lte(0)) return 0;
+    const gain = amt.div(ETT.convRate(d));
+    S.res[d.from] = Big.ZERO;
     ETT.addRes(d.to, gain);
     ETT.invalidate();
     ETT.emit('convert', { def: d, gain });
@@ -310,14 +329,14 @@
     if (d.kind === 'generators') return req.by === 'amount' ? ETT.S.gen[req.id].amount : ETT.S.gen[req.id].bought;
     return g.get(req.id);
   };
-  ETT.canPrestige = (d) => ETT.isUnlocked(d) && ETT.reqProgress(ETT.prestigeReq(d)) >= ETT.prestigeReq(d).need;
+  ETT.canPrestige = (d) => ETT.isUnlocked(d) && B(ETT.reqProgress(ETT.prestigeReq(d))).gte(ETT.prestigeReq(d).need);
 
   function resetDef(d) {
     const S = ETT.S;
     const slot = slotOf(d), K = KIND[d.kind];
     if (slot) {
       const fresh = freshEntry(d);
-      if (K.keep) K.keep(S[slot][d.id], fresh); // keep player toggles
+      if (K.keep) K.keep(S[slot][d.id], fresh, d); // keep player toggles
       S[slot][d.id] = fresh;
     }
     if (K.reset) K.reset(d, S);
@@ -332,7 +351,7 @@
     ETT.invalidate();
   };
   /** Optional prestige currency: gain: { resource, amount(g) } */
-  ETT.prestigeGain = (d) => (d.gain ? Math.max(0, d.gain.amount(g)) : 0);
+  ETT.prestigeGain = (d) => (d.gain ? B(d.gain.amount(g)).max(0) : Big.ZERO);
   ETT.prestige = function (id) {
     const d = ETT.def(id);
     if (!ETT.canPrestige(d)) return false;
@@ -342,7 +361,7 @@
     const key = `fastest.${id}`;
     if (!ETT.S.stats.best[key] || time < ETT.S.stats.best[key]) ETT.S.stats.best[key] = time;
     ETT.resetLayer(id);
-    if (gain) ETT.addRes(d.gain.resource, gain);
+    if (!gain.isZero()) ETT.addRes(d.gain.resource, gain);
     ETT.emit('prestige', { def: d, count: ETT.S.prestige[id], time, gain });
     return true;
   };
@@ -370,13 +389,13 @@
     // production: compute all rates first (AD style), then apply
     const deltas = [];
     for (const d of R.generators) {
-      if (!d.produces || !S.gen[d.id].amount) continue;
-      for (const p of ETT.outputsOf(d)) deltas.push([p.target, p.rate * ETT.output(d) * dt]);
+      if (!d.produces || S.gen[d.id].amount.isZero()) continue;
+      for (const p of ETT.outputsOf(d)) deltas.push([p.target, ETT.output(d).mul(p.rate * dt)]);
     }
     for (const [target, amt] of deltas) {
       const td = ETT.def(target);
       if (td.kind === 'resources') ETT.addRes(target, amt);
-      else if (td.kind === 'generators') S.gen[target].amount = Math.min(U.MAX, S.gen[target].amount + amt);
+      else if (td.kind === 'generators') S.gen[target].amount = ETT.capped(S.gen[target].amount.add(amt));
     }
     ETT.invalidate();
 

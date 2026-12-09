@@ -3,10 +3,17 @@
   const ETT = (globalThis.ETT = globalThis.ETT || {});
   const U = (ETT.util = {});
 
-  U.MAX = Number.MAX_VALUE;
+  U.MAX = Number.MAX_VALUE; // the pre-Break-Infinity limit
 
   /** Format a number for display. Integers below 1e6 get commas, bigger numbers go scientific. */
   U.fmt = function (x, decimals = 2) {
+    if (x instanceof ETT.Big) {
+      if (x.e === Infinity) return x.m > 0 ? '∞' : '-∞';
+      if (Math.abs(x.e) < 300) return U.fmt(x.toNumber(), decimals);
+      let m = x.m, e = x.e;
+      if (Math.abs(Number(m.toFixed(decimals))) >= 10) { m /= 10; e += 1; }
+      return m.toFixed(decimals) + 'e' + (e >= 1e9 ? U.fmt(e, 2) : e.toLocaleString('en-US').replace(/,/g, ''));
+    }
     if (x === undefined || x === null || Number.isNaN(x)) return '?';
     if (!Number.isFinite(x)) return x > 0 ? '∞' : '-∞';
     if (x === 0) return '0';
@@ -21,7 +28,7 @@
   };
 
   /** Format a count of things (floors values so fractional production reads as whole units). */
-  U.fmtInt = (x) => (Math.abs(x) < 1e6 ? U.fmt(Math.floor(x)) : U.fmt(x));
+  U.fmtInt = (x) => (Math.abs(x) < 1e6 ? U.fmt(Math.floor(x)) : U.fmt(x)); // Big: valueOf is used below 1e6
 
   U.fmtTime = function (sec) {
     if (!Number.isFinite(sec)) return '∞';
@@ -45,14 +52,15 @@
    * The last term is the super-exponential "cost softcap" (like AD's post-Infinity dimension scaling).
    */
   U.costAt = function (c, n) {
-    let v = c.base * Math.pow(c.mult, Math.floor(n / (c.step || 1)));
+    const B = ETT.B;
+    let v = B(c.base).mul(B(c.mult).pow(Math.floor(n / (c.step || 1))));
     if (c.scaleStart != null && n >= c.scaleStart) {
       const k = n - c.scaleStart + 1;
-      v *= Math.pow(c.scaleMult, (k * (k + 1)) / 2);
+      v = v.mul(B(c.scaleMult).pow((k * (k + 1)) / 2));
     }
     return v;
   };
 
   U.clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  U.log10 = (x) => (x > 0 ? Math.log10(x) : 0);
+  U.log10 = (x) => (x instanceof ETT.Big ? (x.m > 0 ? x.log10() : 0) : x > 0 ? Math.log10(x) : 0);
 })();
