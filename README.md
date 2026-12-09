@@ -27,7 +27,8 @@ js/content/  ← ゲームの中身はすべてここ（データ定義）
   fishing.js   釣り（World 7 解禁）・エンチャント本・素材・Auto-Fishing Rod
   eternity.js  Eternity（2層目）・EP・Eternity Tree・Break Infinity
   farm.js      農業（Eternity 1 解禁）：骨→骨粉→作物→農家に売る／作物で畑を強化
-  ender.js     The End（Break Infinity 後）：EP で買う4段カスケード → Ender Power（AD の Infinity Power 相当）
+  overworld.js Overworld（Break Infinity 後）：村人からエメラルドで買う採掘4段 → ダイヤ（AD の Infinity Power 相当、1e308 で頭打ち）
+               エンチャント（I〜V）／ジュークボックス（WebAudio で曲が鳴る・おまけ）／黒曜石（1e308 ダイヤ→1）→ 10個でネザーポータル
   achievements.js  実績と最終ゴール
   layout.js    タブとパネルの配置
 js/ui/ui.js  ← レジストリから画面を自動生成する汎用UI
@@ -100,7 +101,10 @@ ETT.define.upgrade({
 - 1e308 を超えうる計算は `g.B(x).mul(y).pow(z)` / `.gte('1e1000')` を使う（`Math.pow` だと Infinity になる）
 - Break Infinity 前は `ETT.config.cap` で全量を 1.8e308 に止める
 - セーブは 1e300 までは number、超えたら `"1.5e4000"` 文字列。古いセーブ（Infinity→null）も読める
-- 別系統のカスケード（The End）は `allStat: 'ender.all.mult'` で gen.all.mult から切り離す（自己増幅ループ防止）
+- 別系統のカスケード（採掘）は `allStat: 'mine.all.mult'` で gen.all.mult から切り離す（自己増幅ループ防止）
+- 資源ごとの上限：resource に `cap(g)` を書くとその値で止まる（ダイヤの 1e308 の壁）
+- upgrade に `action: { label, run, show }` を書くと追加ボタンが出る（ディスクの再生）。disc: { bpm, wave, notes } は js/ui/music.js が鳴らす
+- prestige の表示文言：`rewardTitle`, `actionLabel(n, g)`
 
 ### 持ち越しのルール
 - New World でリセット: エメラルド・腐肉・設備・TTレベル・肉屋
@@ -113,7 +117,7 @@ ETT.define.upgrade({
 
 - Break Infinity 込み（`SIM_QUIET=1 SIM_ETERNITIES=40 node sim/sim.js 10 2 30 1`）: Eternity 1 が約1時間48分、
   ツリー完成→Break Infinity が約4時間（Eternity 22前後）、その後 2.3時間で 1e324 → 1e900 前後（毎時 +250桁くらい）。
-  End City（1e1100）は10時間では未到達 → 調整の余地あり
+  （Overworld の数値はシミュレーション結果で調整中）
 
 #### 触媒・釣り追加前の記録
 - World 2 まで約13分、以降1ワールド7〜14分

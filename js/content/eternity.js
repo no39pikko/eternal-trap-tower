@@ -37,6 +37,7 @@
       n === 0 ? 'Unlocks: autobuyers for every tower & upgrade' : null,
       n === 0 ? 'Unlocks: the Eternity Tree' : null,
     ].filter(Boolean),
+    rewardTitle: 'Rewards:',
     countLabel: (n) => `Eternity ${n}`,
     hideCountAtZero: true,
   });
@@ -48,7 +49,7 @@
   ETT.config.cap = (g) => (broken(g) ? Infinity : ETT.util.MAX);
   D.upgrade({
     id: 'breakInfinity', panel: 'eternity', name: 'Break Infinity', icon: '💥',
-    desc: 'Emeralds (and everything else) can go past 1e308. Eternal Points then scale with your emeralds. Unlocks the End.',
+    desc: 'Emeralds (and everything else) can go past 1e308. Eternal Points then scale with your emeralds. Unlocks diamond mining (villager trades).',
     unlock: (g) => g.get('eternity') >= 1 && ETT.treeNodes('eternity').every((n) => g.get(n.id)),
     cost: { currency: 'ep', base: BAL.breakCost, mult: 1 }, maxLevel: 1, autobuy: false,
     describe: (lvl, g) => (lvl ? 'Infinity is broken.' : 'Needs the full Eternity Tree.'),

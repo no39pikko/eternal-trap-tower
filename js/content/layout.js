@@ -10,6 +10,7 @@
   D.tab({ id: 'fishing', name: 'Fishing', unlock: (g) => g.get('world') >= 6 });
   D.tab({ id: 'farm', name: 'Farm', unlock: (g) => g.get('eternity') >= 1 });
   D.tab({ id: 'eternity', name: 'Eternity', unlock: (g) => g.get('eternity') >= 1 });
+  D.tab({ id: 'overworld', name: 'Overworld', unlock: (g) => g.get('breakInfinity') >= 1 });
   D.tab({ id: 'achievements', name: 'Achievements' });
   D.tab({ id: 'stats', name: 'Statistics' });
   D.tab({ id: 'options', name: 'Options' });
@@ -46,9 +47,13 @@
   D.panel({ id: 'etree', tab: 'eternity', title: 'Eternity Tree', type: 'tree', tree: 'eternity',
     desc: 'Spend Eternal Points. A node needs every node it is connected to above it. Bought nodes are permanent.' });
   D.panel({ id: 'eternityShop', tab: 'eternity', title: 'Eternal Upgrades', area: 'full', include: ['epMult', 'breakInfinity'] });
-  D.panel({ id: 'theEnd', tab: 'eternity', title: 'The End', area: 'full',
-    unlock: (g) => g.get('breakInfinity') >= 1,
-    desc: 'Bought with Eternal Points, kept forever. Ender Power multiplies ALL production, but empties on Eternity (structures fall back to what you bought).' });
+  // Overworld (after Break Infinity)
+  D.panel({ id: 'mine', tab: 'overworld', title: 'Mining', area: 'main',
+    desc: 'Villagers trade mining gear for emeralds. Diamonds multiply ALL production, but stop at 1e308. Gear and diamonds survive Eternity.' });
+  D.panel({ id: 'obsidianPanel', tab: 'overworld', title: 'Obsidian', area: 'side',
+    desc: '1e308 diamonds → 1 Obsidian (starts the climb over, like an Eternity). 10 Obsidian → the Nether.' });
+  D.panel({ id: 'enchanting', tab: 'overworld', title: 'Enchanting', area: 'main', desc: 'Paid in diamonds. Permanent.' });
+  D.panel({ id: 'jukebox', tab: 'overworld', title: 'Jukebox', area: 'side' });
 
   D.panel({ id: 'ach', tab: 'achievements', title: 'Achievements', type: 'achievements' });
   D.panel({ id: 'stat', tab: 'stats', title: 'Statistics', type: 'stats' });

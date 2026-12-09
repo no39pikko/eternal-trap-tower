@@ -33,11 +33,11 @@
 
   // ------------------------------------------------------------ net income (production + automatic conversion)
   UI.netRate = function (resId) {
-    let r = ETT.rateOf(resId);
-    if (R.converters.some((c) => c.from === resId && ETT.convContinuous(c))) return 0;
+    let r = ETT.B(ETT.rateOf(resId));
+    if (R.converters.some((c) => c.from === resId && ETT.convContinuous(c))) return ETT.Big.ZERO;
     for (const c of R.converters) {
       if (c.to !== resId || !ETT.isUnlocked(c) || !ETT.autoUnlocked(c) || !ETT.S.conv[c.id].auto) continue;
-      r += ETT.rateOf(c.from) / ETT.convRate(c);
+      r = r.add(ETT.B(ETT.rateOf(c.from)).div(ETT.convRate(c)));
     }
     return r;
   };
@@ -74,18 +74,19 @@
         setText(amount, U.fmtInt(st.amount) + (st.amount - st.bought >= 1 ? '' : ''));
         const into = ETT.rateOf(d.id);
         const outs = ETT.outputsOf(d);
-        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : outs.length ? outs.map((p) => `→ ${U.fmt(p.rate * ETT.output(d))} ${ETT.def(p.target).short || ETT.def(p.target).name}/s`).join(' ') : '');
+        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : outs.length ? outs.map((p) => `→ ${U.fmt(ETT.output(d).mul(p.rate))} ${ETT.def(p.target).short || ETT.def(p.target).name}/s`).join(' ') : '');
         setText(mult, `×${U.fmt(ETT.genMult(d))}`);
         mult.title = `Milestones: ×${U.fmt(ETT.milestoneMult(d))}\n` + breakdown(`gen.${d.id}.mult`) + '\n— global —\n' + breakdown('gen.all.mult');
         setText(effect, d.describe ? d.describe(st.amount, g) : '');
         const cost = ETT.cost(d), cur = d.cost.currency, have = ETT.S.res[cur];
         setText(b1c, money(cost, cur));
-        b1.disabled = have < cost;
+        b1.disabled = !ETT.canAfford(d);
         const n = ETT.untilMilestone(d);
         setText(b10l, d.milestone ? `Until ${st.bought + n}` : 'Buy');
-        setText(b10c, money(cost * n, cur));
-        b10.disabled = have < cost;
-        toggle(b10, 'afford', have >= cost * n);
+        const costN = ETT.B(cost).mul(n);
+        setText(b10c, money(costN, cur));
+        b10.disabled = !ETT.canAfford(d);
+        toggle(b10, 'afford', ETT.B(have).gte(costN));
       },
     };
   };
@@ -95,16 +96,19 @@
     const buy = h('button', { class: 'btn', onclick: () => ETT.buy(d.id, 1) }, h('span', {}, 'Level up'), cost);
     const max = h('button', { class: 'btn small', onclick: () => ETT.buyMax(d.id) }, 'Max');
     const uAuto = autoToggle(d);
+    // optional extra button: action: { label(lvl, g), run(g), show(lvl, g) }
+    const act = d.action ? h('button', { class: 'btn small', onclick: () => d.action.run(g) }) : null;
     const el = h('div', { class: 'row upg' },
       h('div', { class: 'ico' }, d.icon || ''),
       h('div', { class: 'info' }, h('div', { class: 'name' }, d.name, ' ', lvl, d.hotkey ? h('kbd', {}, d.hotkey) : null), h('div', { class: 'desc' }, d.desc || ''), effect),
-      h('div', { class: 'btns' }, buy, max, uAuto.el));
+      h('div', { class: 'btns' }, act, buy, max, uAuto.el));
     return {
       el, def: d,
       visible: () => ETT.isUnlocked(d),
       update() {
         uAuto.update();
         const L = ETT.S.upg[d.id], maxed = ETT.isMaxed(d);
+        if (act) { const on = !d.action.show || d.action.show(L, g); show(act, on); if (on) setText(act, d.action.label(L, g)); show(buy, !maxed || !on); show(max, !maxed || !on); }
         setText(lvl, `Lv ${L}${Number.isFinite(d.maxLevel) ? ' / ' + d.maxLevel : ''}`);
         setText(effect, d.describe ? d.describe(L, g) : '');
         setText(cost, maxed ? 'MAXED' : money(ETT.cost(d), d.cost.currency));
@@ -153,16 +157,16 @@
     const autoLock = h('div', { class: 'locktext' }, (d.auto && d.auto.unlockText) || '');
     const el = h('div', { class: 'card prestige-card' },
       h('div', { class: 'name' }, d.icon || '', ' ', d.name), h('div', { class: 'desc' }, d.desc || ''),
-      reqText, h('div', { class: 'bar' }, bar), h('div', { class: 'small-title' }, 'Next world:'), rewards, btn, autoBox, autoLock);
+      reqText, h('div', { class: 'bar' }, bar), h('div', { class: 'small-title' }, d.rewardTitle || 'Rewards:'), rewards, btn, autoBox, autoLock);
     return {
       el, def: d,
       visible: () => ETT.isUnlocked(d),
       update() {
         const req = ETT.prestigeReq(d), have = ETT.reqProgress(req), rd = ETT.def(req.id), n = ETT.S.prestige[d.id];
         setText(reqText, `${U.fmtInt(have)} / ${U.fmtInt(req.need)} ${req.by === 'bought' ? 'bought ' : ''}${rd.name}${rd.kind === 'resources' ? '' : 's'}`);
-        bar.style.width = Math.min(100, (req.by === 'resource' ? U.log10(Math.max(1, have)) / U.log10(req.need) : have / req.need) * 100) + '%';
+        bar.style.width = Math.min(100, (req.by === 'resource' ? Math.max(0, U.log10(ETT.B(have).max(1))) / U.log10(req.need) : have / req.need) * 100) + '%';
         setHTML(rewards, (d.describe ? d.describe(n, g) : []).map((t) => `<li>${t}</li>`).join(''));
-        setText(label, ETT.canPrestige(d) ? `Go to ${d.countLabel ? d.countLabel(n + 1) : d.name}` : req.by === 'resource' ? `Need ${U.fmt(req.need)} ${rd.icon || rd.name}` : `Need ${U.fmtInt(req.need - have)} more`);
+        setText(label, ETT.canPrestige(d) ? (d.actionLabel ? d.actionLabel(n, g) : `Go to ${d.countLabel ? d.countLabel(n + 1) : d.name}`) : req.by === 'resource' ? `Need ${U.fmt(req.need)} ${rd.icon || rd.name}` : `Need ${U.fmtInt(req.need - have)} more`);
         btn.disabled = !ETT.canPrestige(d);
         toggle(btn, 'ready', ETT.canPrestige(d));
         const au = ETT.autoUnlocked(d);

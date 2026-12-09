@@ -228,3 +228,7 @@ h3 { font-size: 22px; margin: 14px 0 4px; color: var(--gold); }
 .plot .bar { height: 8px; }
 .plot-txt { font-size: 14px; text-align: center; min-height: 16px; }
 .res.bone .res-name { color: #e8e4d0; }
+
+/* Overworld */
+.res.diamond .res-amt { color: #5ef0e6; }
+.res.obsidian .res-amt { color: #a77bff; }

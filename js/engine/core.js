@@ -291,10 +291,15 @@
   // ---------------------------------------------------------------- resources
   // Before Break Infinity everything stops at ~1.8e308. Content sets ETT.config.cap(g) -> limit (Big/number).
   ETT.cap = () => (ETT.config.cap ? ETT.config.cap(g) : U.MAX);
-  ETT.capped = (v) => { const c = ETT.cap(); return c === Infinity ? v : v.min(c); };
+  // A resource may also set its own wall: cap(g) -> limit (e.g. diamonds stop at 1e308 even after Break Infinity).
+  ETT.capped = (v, d) => {
+    const c = ETT.cap(); let r = c === Infinity ? v : v.min(c);
+    const own = d && d.cap ? d.cap(g) : Infinity;
+    return own === Infinity ? r : r.min(own);
+  };
   ETT.addRes = function (id, amt) {
     const S = ETT.S;
-    S.res[id] = ETT.capped(S.res[id].add(amt));
+    S.res[id] = ETT.capped(S.res[id].add(amt), ETT.def(id));
     S.stats.totals[id] = B(S.stats.totals[id] || 0).add(amt);
     if (S.res[id].gt(S.stats.best[id] || 0)) S.stats.best[id] = S.res[id];
   };
@@ -361,6 +366,7 @@
     const key = `fastest.${id}`;
     if (!ETT.S.stats.best[key] || time < ETT.S.stats.best[key]) ETT.S.stats.best[key] = time;
     ETT.resetLayer(id);
+    (d.alsoResets || []).forEach((l) => ETT.resetLayer(l)); // e.g. a layer that also performs a lower layer's reset
     if (!gain.isZero()) ETT.addRes(d.gain.resource, gain);
     ETT.emit('prestige', { def: d, count: ETT.S.prestige[id], time, gain });
     return true;

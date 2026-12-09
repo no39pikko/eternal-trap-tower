@@ -77,6 +77,13 @@ while (t < hours * 3600) {
     ETT.activityResult('fishing', Math.random() < 0.3 ? 'perfect' : Math.random() < 0.85 ? 'good' : 'miss');
   }
   ETT.maxAll();
+  // Overworld bot: diamonds → enchants / jukebox / discs (cheapest first), crush at the wall, light the portal
+  if (ETT.S.upg.breakInfinity >= 1) {
+    const dShop = R.upgrades.filter((d) => d.cost.currency === 'diamond');
+    for (let k = 0; k < 50; k++) { const c = dShop.filter((d) => ETT.isUnlocked(d) && ETT.canAfford(d)).sort((x, y) => ETT.cost(x).cmp(ETT.cost(y)))[0]; if (!c) break; ETT.buy(c.id, 1); }
+    if (ETT.canPrestige(ETT.def('crush'))) { ETT.prestige('crush'); log(`##### OBSIDIAN ${ETT.S.prestige.crush}  (EP ${U.fmt(ETT.S.res.ep)}, eternities ${ETT.S.prestige.eternity})`); lastGain = ETT.B(1); }
+    if (ETT.isUnlocked(ETT.def('netherPortal')) && ETT.canAfford(ETT.def('netherPortal'))) { ETT.buy('netherPortal', 1); log('##### NETHER PORTAL LIT'); break; }
+  }
   if (!quiet && t - lastLog >= 600) {
     lastLog = t;
     const S = ETT.S;
@@ -91,11 +98,11 @@ while (t < hours * 3600) {
     const gainNow = ETT.epGain(), emNow = ETT.S.res.emerald;
     ETT.prestige('eternity');
     lastGain = gainNow;
-    if (broken) log(`    em ${U.fmt(emNow)}  EP ${U.fmt(ETT.S.res.ep)}  ender ${['enderEye', 'endPortal', 'endGateway', 'endCity'].map((id) => ETT.S.gen[id].bought).join('/')}`);
+    if (broken) log(`    em ${U.fmt(emNow)}  EP ${U.fmt(ETT.S.res.ep)}  dia ${U.fmt(ETT.S.res.diamond)}  gear ${['ironPickaxe', 'miner', 'mineshaft', 'quarry'].map((id) => ETT.S.gen[id].bought).join('/')}  obs ${ETT.S.prestige.crush}`);
     target = null;
     for (let k = 0; k < 50; k++) { const n = R.treeNodes.filter((x) => ETT.canBuyNode(x)).sort((a, b) => a.cost.amount - b.cost.amount)[0]; if (!n) break; ETT.buyNode(n.id); }
     ETT.buy('breakInfinity', 1);
-    const shop = ['epMult', 'enderEye', 'endPortal', 'endGateway', 'endCity'].map(ETT.def);
+    const shop = ['epMult'].map(ETT.def);
     for (let k = 0; k < 10000; k++) { // cheapest first
       const c = shop.filter((d) => ETT.canAfford(d)).sort((x, y) => ETT.cost(x).cmp(ETT.cost(y)))[0];
       if (!c || (!ETT.S.upg.breakInfinity && ETT.isUnlocked(ETT.def('breakInfinity')))) break; // save up for Break Infinity

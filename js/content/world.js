@@ -20,7 +20,7 @@
   const ttMult = () => BAL.ttMultPer + ETT.stat('world.ttMult', 0);
   const lvBonus = (n) => BAL.ttLevelBasePer * ETT.util.softcap(n, BAL.ttLevelSoftcap, BAL.ttLevelSoftPow);
 
-  ETT.define.prestige({
+  ETT.define.prestige({ rewardTitle: 'Next world:',
     id: 'world', panel: 'world', name: 'New World', icon: '🌍',
     desc: 'Abandon this world and travel to a new one. Everything resets, but towers are permanently stronger.',
     requirement: (g) => ({ id: 'tt', by: 'bought', need: need(g.get('world')) }),
