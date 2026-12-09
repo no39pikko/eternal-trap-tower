@@ -26,9 +26,9 @@
     const item = `catalyst${gr.n}`;
     const unlock = gr.crystal ? (g) => g.get('world') >= CRYSTAL_WORLD : (g) => g.get('world') >= UNLOCK_WORLD;
 
-    D.resource({ id: item, name: `Catalyst ${gr.roman}`, icon: ICONS[i], header: false, inventory: true, unlock }); // kept through New World
+    D.resource({ id: item, name: `Catalyst ${gr.roman}`, icon: ICONS[i], header: false, inventory: true, unlock, resetBy: ['eternity'] }); // kept through New World, not Eternity
 
-    const inputs = { flesh: gr.flesh };
+    const inputs = { flesh: (g) => gr.flesh * g.stat('catalyst.cost') };
     if (gr.prev) inputs[`catalyst${gr.n - 1}`] = gr.prev;
     if (gr.crystal) inputs.crystal = gr.crystal;
     D.recipe({
@@ -39,7 +39,7 @@
 
     D.buff({
       id: `buff_${item}`, panel: 'spawnerSlot', name: `Catalyst ${gr.roman}`, icon: ICONS[i],
-      item, group: 'catalyst', duration: gr.duration, unlock,
+      item, group: 'catalyst', duration: gr.duration, unlock, resetBy: ['eternity'],
       effects: [{ stat: 'spawner.power', value: () => gr.power }],
       describe: () => `Spawner effect ^${gr.power} for ${gr.duration}s`,
     });

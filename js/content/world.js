@@ -16,7 +16,8 @@
   };
   Object.assign(BAL, (globalThis.ETT_TUNE || {}).world); // balance-sim overrides
 
-  const need = (n) => Math.floor(BAL.reqBase + BAL.reqPer * n + BAL.reqQuad * n * n);
+  const need = (n) => Math.max(10, Math.floor(BAL.reqBase + BAL.reqPer * n + BAL.reqQuad * n * n + ETT.stat('world.req', 0)));
+  const ttMult = () => BAL.ttMultPer + ETT.stat('world.ttMult', 0);
   const lvBonus = (n) => BAL.ttLevelBasePer * ETT.util.softcap(n, BAL.ttLevelSoftcap, BAL.ttLevelSoftPow);
 
   ETT.define.prestige({
@@ -24,18 +25,19 @@
     desc: 'Abandon this world and travel to a new one. Everything resets, but towers are permanently stronger.',
     requirement: (g) => ({ id: 'tt', by: 'bought', need: need(g.get('world')) }),
     effects: [
-      { stat: 'gen.tt.mult', value: (n) => Math.pow(BAL.ttMultPer, n) },
+      { stat: 'gen.tt.mult', value: (n) => Math.pow(ttMult(), n) },
       { stat: 'gen.builder.mult', value: (n) => Math.pow(BAL.builderMultPer, n) },
       { stat: 'gen.builderGen.mult', value: (n) => Math.pow(BAL.builderMultPer, n) },
       { stat: 'ttLevel.base', op: 'add', value: (n) => lvBonus(n) },
     ],
     describe: (n, g) => [
-      `Trap Towers ×${g.fmt(Math.pow(BAL.ttMultPer, n))} → ×${g.fmt(Math.pow(BAL.ttMultPer, n + 1))}`,
+      `Trap Towers ×${g.fmt(Math.pow(ttMult(), n))} → ×${g.fmt(Math.pow(ttMult(), n + 1))}`,
       `Builders ×${g.fmt(Math.pow(BAL.builderMultPer, n))} → ×${g.fmt(Math.pow(BAL.builderMultPer, n + 1))}`,
       `TT Level base +${lvBonus(n).toFixed(4)} → +${lvBonus(n + 1).toFixed(4)}`,
     ],
     countLabel: (n) => `World ${n + 1}`,
     // Autopilot: travel automatically once available (AD-style autobuyer) — keeps the late snowball from becoming click spam
-    auto: { unlock: (g) => g.get('world') >= BAL.autoAt, unlockText: `Reach World ${BAL.autoAt + 1} to unlock Auto New World.` },
+    resetBy: ['eternity'],
+    auto: { unlock: (g) => g.get('world') >= BAL.autoAt || g.stat('world.autoEarly', 0) > 0, unlockText: `Reach World ${BAL.autoAt + 1} to unlock Auto New World.` },
   });
 })();

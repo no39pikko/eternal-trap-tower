@@ -8,7 +8,7 @@
  */
 (function () {
   const D = ETT.define;
-  const W = ['world']; // things wiped by a New World
+  const W = ['world', 'eternity']; // things wiped by a New World (and by Eternity)
   const spawnerEffect = (g) => Math.pow(Math.sqrt(1 + g.output('spawner')), g.stat('spawner.power'));
 
   // ------------------------------------------------------------ resources
@@ -24,7 +24,7 @@
     rateStat: 'butcher.eff',      // rate is divided by this stat
     hotkey: 'c',
     auto: {
-      unlock: (g) => g.get('butcherLevel') >= 3,
+      unlock: (g) => g.get('butcherLevel') >= 3 || g.get('eternity') >= 1,
       unlockText: 'Reach Butcher Level 3 to unlock Auto-Trade.',
       baseInterval: 10, intervalStat: 'butcher.interval', minInterval: 0.1,
     },
@@ -43,7 +43,7 @@
   D.upgrade({
     id: 'tradeSpeed', panel: 'butcher', name: 'Auto-Trade Speed', icon: '⏱️',
     desc: 'The butcher trades more often.',
-    unlock: (g) => g.get('butcherLevel') >= 3,
+    unlock: (g) => g.get('butcherLevel') >= 3 && g.get('eternity') === 0, // after an Eternity trading is always max speed
     cost: { currency: 'emerald', base: 200, mult: 4 },
     maxLevel: 21,
     effects: [{ stat: 'butcher.interval', value: (lvl) => Math.pow(0.8, lvl) }],

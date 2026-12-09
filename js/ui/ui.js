@@ -43,22 +43,29 @@
   };
 
   // ------------------------------------------------------------ renderers
+  function autoToggle(d) {
+    const box = h('label', { class: 'check auto-toggle', title: 'Autobuyer' }, h('input', { type: 'checkbox', onchange: (e) => (ETT.S.settings.autobuy[d.id] = e.target.checked) }), ' Auto');
+    return { el: box, update() { const on = ETT.autobuyUnlocked() && ETT.canAutobuy(d); show(box, on); if (on) box.firstChild.checked = ETT.autobuyOn(d); } };
+  }
+
   UI.renderers.generators = (d) => {
     const amount = h('span', { class: 'amt' }), rate = h('span', { class: 'rate' }), mult = h('span', { class: 'mult' });
     const effect = h('div', { class: 'effect' });
     const b1c = h('span', { class: 'cost' }), b10c = h('span', { class: 'cost' }), b10l = h('span');
     const b1 = h('button', { class: 'btn', onclick: () => ETT.buy(d.id, 1) }, h('span', {}, 'Buy 1'), b1c);
     const b10 = h('button', { class: 'btn', onclick: () => ETT.buyStep(d.id) }, b10l, b10c);
+    const gAuto = autoToggle(d);
     const lock = h('div', { class: 'locktext' }, d.lockText || '');
     const el = h('div', { class: 'row gen' },
       h('div', { class: 'ico' }, d.icon || ''),
       h('div', { class: 'info' }, h('div', { class: 'name' }, d.name, d.hotkey ? h('kbd', {}, d.hotkey) : null), h('div', { class: 'desc' }, d.desc || ''), effect, lock),
       h('div', { class: 'nums' }, amount, rate, mult),
-      h('div', { class: 'btns' }, b1, b10));
+      h('div', { class: 'btns' }, b1, b10, gAuto.el));
     return {
       el, def: d,
       visible: () => ETT.isUnlocked(d) || !!d.lockText,
       update() {
+        gAuto.update();
         const unlocked = ETT.isUnlocked(d);
         toggle(el, 'locked', !unlocked);
         show(lock, !unlocked);
@@ -86,14 +93,16 @@
     const lvl = h('span', { class: 'lvl' }), effect = h('div', { class: 'effect' }), cost = h('span', { class: 'cost' });
     const buy = h('button', { class: 'btn', onclick: () => ETT.buy(d.id, 1) }, h('span', {}, 'Level up'), cost);
     const max = h('button', { class: 'btn small', onclick: () => ETT.buyMax(d.id) }, 'Max');
+    const uAuto = autoToggle(d);
     const el = h('div', { class: 'row upg' },
       h('div', { class: 'ico' }, d.icon || ''),
       h('div', { class: 'info' }, h('div', { class: 'name' }, d.name, ' ', lvl, d.hotkey ? h('kbd', {}, d.hotkey) : null), h('div', { class: 'desc' }, d.desc || ''), effect),
-      h('div', { class: 'btns' }, buy, max));
+      h('div', { class: 'btns' }, buy, max, uAuto.el));
     return {
       el, def: d,
       visible: () => ETT.isUnlocked(d),
       update() {
+        uAuto.update();
         const L = ETT.S.upg[d.id], maxed = ETT.isMaxed(d);
         setText(lvl, `Lv ${L}${Number.isFinite(d.maxLevel) ? ' / ' + d.maxLevel : ''}`);
         setText(effect, d.describe ? d.describe(L, g) : '');
@@ -149,10 +158,10 @@
       visible: () => ETT.isUnlocked(d),
       update() {
         const req = ETT.prestigeReq(d), have = ETT.reqProgress(req), rd = ETT.def(req.id), n = ETT.S.prestige[d.id];
-        setText(reqText, `${U.fmtInt(have)} / ${U.fmtInt(req.need)} ${req.by === 'bought' ? 'bought ' : ''}${rd.name}s`);
-        bar.style.width = Math.min(100, (have / req.need) * 100) + '%';
+        setText(reqText, `${U.fmtInt(have)} / ${U.fmtInt(req.need)} ${req.by === 'bought' ? 'bought ' : ''}${rd.name}${rd.kind === 'resources' ? '' : 's'}`);
+        bar.style.width = Math.min(100, (req.by === 'resource' ? U.log10(Math.max(1, have)) / U.log10(req.need) : have / req.need) * 100) + '%';
         setHTML(rewards, (d.describe ? d.describe(n, g) : []).map((t) => `<li>${t}</li>`).join(''));
-        setText(label, ETT.canPrestige(d) ? `Travel to ${d.countLabel ? d.countLabel(n + 1) : d.name}` : `Need ${U.fmtInt(req.need - have)} more`);
+        setText(label, ETT.canPrestige(d) ? `Go to ${d.countLabel ? d.countLabel(n + 1) : d.name}` : req.by === 'resource' ? `Need ${U.fmt(req.need)} ${rd.icon || rd.name}` : `Need ${U.fmtInt(req.need - have)} more`);
         btn.disabled = !ETT.canPrestige(d);
         toggle(btn, 'ready', ETT.canPrestige(d));
         const au = ETT.autoUnlocked(d);
@@ -298,12 +307,45 @@
   UI.prestige = function (d) {
     if (!ETT.canPrestige(d)) return;
     if (ETT.S.settings.confirmPrestige) {
-      UI.confirm(`${d.icon || ''} ${d.name}`, `${d.desc}\n\nYou can turn this confirmation off in Options.`, `Travel`, () => ETT.prestige(d.id));
+      UI.confirm(`${d.icon || ''} ${d.name}`, `${d.desc}\n\nYou can turn this confirmation off in Options.`, d.confirmLabel || d.name, () => ETT.prestige(d.id));
     } else ETT.prestige(d.id);
   };
 
   // ------------------------------------------------------------ special panels
   const special = {
+    tree(p) {
+      const nodes = ETT.treeNodes(p.tree), CW = 200, CH = 140, NW = 180, NH = 112;
+      const maxX = Math.max(...nodes.map((n) => n.pos.x)), maxY = Math.max(...nodes.map((n) => n.pos.y));
+      const W = (maxX + 1) * CW, H = (maxY + 1) * CH;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('class', 'tree-lines');
+      const center = (n) => [n.pos.x * CW + CW / 2, n.pos.y * CH + CH / 2];
+      const lines = [];
+      nodes.forEach((n) => n.requires.forEach((rid) => {
+        const r = ETT.def(rid), [x1, y1] = center(r), [x2, y2] = center(n);
+        const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        ln.setAttribute('x1', x1); ln.setAttribute('y1', y1 + NH / 2); ln.setAttribute('x2', x2); ln.setAttribute('y2', y2 - NH / 2);
+        svg.append(ln); lines.push([ln, r]);
+      }));
+      const inner = h('div', { class: 'tree-inner', style: `width:${W}px;height:${H}px` }, svg);
+      const els = nodes.map((n) => {
+        const extra = h('div', { class: 'node-extra' });
+        const el = h('button', { class: 'tnode', style: `left:${n.pos.x * CW + (CW - NW) / 2}px;top:${n.pos.y * CH + (CH - NH) / 2}px;width:${NW}px;height:${NH}px`, onclick: () => ETT.buyNode(n.id) },
+          h('div', { class: 'node-name' }, n.icon || '', ' ', n.name), h('div', { class: 'node-desc' }, n.desc || ''), extra,
+          h('div', { class: 'node-cost' }, `${U.fmt(n.cost.amount)} ${ETT.def(n.cost.currency).short || ''}`));
+        inner.append(el);
+        return [n, el, extra];
+      });
+      return { el: h('div', { class: 'tree' }, inner), visible: () => true, update() {
+        els.forEach(([n, el, extra]) => {
+          const owned = ETT.nodeOwned(n);
+          toggle(el, 'owned', owned); toggle(el, 'available', ETT.nodeAvailable(n)); toggle(el, 'afford', ETT.canBuyNode(n));
+          el.disabled = !ETT.canBuyNode(n);
+          setText(extra, owned && n.describe ? n.describe(1, g) : '');
+        });
+        lines.forEach(([ln, r]) => ln.classList.toggle('on', ETT.nodeOwned(r)));
+      } };
+    },
     inventory() {
       const box = h('div', { class: 'inventory' });
       const list = R.resources.filter((r) => r.inventory);
@@ -364,8 +406,10 @@
     const bar = document.getElementById('res-bar'); bar.innerHTML = '';
     UI.header = R.resources.filter((r) => r.header).map((r) => {
       const amt = h('div', { class: 'res-amt' }), rate = h('div', { class: 'res-rate' });
-      bar.append(h('div', { class: 'res ' + (r.cls || '') }, h('div', { class: 'res-name' }, r.icon || '', ' ', r.name), amt, rate));
+      const box = h('div', { class: 'res ' + (r.cls || '') }, h('div', { class: 'res-name' }, r.icon || '', ' ', r.name), amt, rate);
+      bar.append(box);
       return () => {
+        show(box, !r.unlock || ETT.isUnlocked(r));
         const stream = R.converters.find((c) => c.from === r.id && ETT.convContinuous(c));
         const nr = UI.netRate(r.id);
         if (stream) { setText(amt, `${U.fmt(ETT.rateOf(r.id))}/s`); setText(rate, `⇄ auto-traded by the ${stream.name}`); }
@@ -386,7 +430,7 @@
     const badge = document.getElementById('world-badge'); badge.innerHTML = '';
     R.prestiges.forEach((p) => {
       const b = h('span', { class: 'badge' }); badge.append(b);
-      UI.header.push(() => setText(b, `${p.icon || ''} ${p.countLabel ? p.countLabel(ETT.S.prestige[p.id]) : p.name + ' ' + ETT.S.prestige[p.id]}`));
+      UI.header.push(() => { show(b, !(p.hideCountAtZero && !ETT.S.prestige[p.id])); setText(b, `${p.icon || ''} ${p.countLabel ? p.countLabel(ETT.S.prestige[p.id]) : p.name + ' ' + ETT.S.prestige[p.id]}`); });
     });
   }
 
@@ -408,7 +452,7 @@
         const panel = h('div', { class: 'panel', 'data-panel': p.id }, head, p.desc ? h('div', { class: 'desc panel-desc' }, p.desc) : null, body);
         areas[p.area || (p.type ? 'full' : 'main')].append(panel);
         const kids = [];
-        if (p.type) kids.push(special[p.type]());
+        if (p.type) kids.push(special[p.type](p));
         else R.all.filter((d) => (d.panel === p.id || (p.include || []).includes(d.id)) && UI.renderers[d.kind]).forEach((d) => kids.push(UI.renderers[d.kind](d)));
         kids.forEach((k) => body.append(k.el));
         UI.items.push(...kids);
@@ -460,8 +504,8 @@
 
   ETT.on('achievement', (a) => UI.toast(`🏆 <b>Achievement:</b> ${a.name}${a.rewardText ? `<br><small>${a.rewardText}</small>` : ''}`, 'gold'));
   ETT.on('unlock', ({ def, first }) => { if (first && def.name) UI.toast(`🔓 Unlocked: <b>${def.name}</b>`); });
-  ETT.on('prestige', ({ def, count }) => UI.toast(`${def.icon || ''} Welcome to <b>${def.countLabel ? def.countLabel(count) : def.name}</b>`, 'gold'));
-  ETT.on('goal', (gl) => UI.modal(`♾️ ${gl.name}`, `You reached ${gl.desc.replace(/^Hold /, '')}\nTime played: ${U.fmtTime(ETT.S.stats.played)}\n\nThe tower stands eternal. Keep playing — more content is on the way.`, [['Keep playing', null, 'primary']]));
+  ETT.on('prestige', ({ def, count, gain }) => UI.toast(`${def.icon || ''} Welcome to <b>${def.countLabel ? def.countLabel(count) : def.name}</b>${gain ? `<br>+${U.fmt(gain)} ${ETT.def(def.gain.resource).name}` : ''}`, 'gold'));
+  ETT.on('goal', (gl) => UI.modal(`♾️ ${gl.name}`, `You reached ${gl.desc.replace(/^Hold /, '')}\nTime played: ${U.fmtTime(ETT.S.stats.played)}\n\nThe tower stands eternal. Eternity is now unlocked on the Tower tab.`, [['Keep playing', null, 'primary']]));
 
   // ------------------------------------------------------------ hotkeys (from definitions)
   document.addEventListener('keydown', (e) => {

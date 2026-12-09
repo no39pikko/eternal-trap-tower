@@ -15,12 +15,13 @@ const clickEvery = Number(process.argv[3] || 2);
 const fishEvery = Number(process.argv[4] ?? 12);
 const useCatalysts = Number(process.argv[5] ?? 1) === 1;
 const quiet = process.env.SIM_QUIET === '1';
+const maxEternities = Number(process.env.SIM_ETERNITIES || 0); // 0 = stop at first 1e308
 ETT.init(null);
 
 const dt = 0.5;
 let t = 0, lastClick = 0, lastLog = 0, lastFish = 0;
 const log = (msg) => console.log(`[${U.fmtTime(t).padStart(10)}] ${msg}`);
-ETT.on('prestige', ({ count, time }) => log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`));
+ETT.on('prestige', ({ def, count, time, gain }) => { if (def.id === 'eternity') log(`=== ETERNITY ${count} (took ${U.fmtTime(time)}, +${gain} EP, total EP ${ETT.S.res.ep})`); else if (!quiet || maxEternities === 0) log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`); });
 ETT.on('goal', (gl) => log(`*** GOAL "${gl.name}" reached ***`));
 if (!quiet) ETT.on('achievement', (a) => log(`  ach: ${a.name}`));
 const used = {};
@@ -81,7 +82,14 @@ while (t < hours * 3600) {
     const S = ETT.S;
     log(`EM ${U.fmt(S.res.emerald)} | W${S.prestige.world + 1} | TT ${S.gen.tt.bought}/${ETT.prestigeReq(ETT.def('world')).need} lv${S.upg.ttLevel} | Sp ${S.gen.spawner.bought} SG ${S.gen.spawnerGen.bought} | crystal ${U.fmt(S.res.crystal)} books ${R.resources.filter((r) => r.id.startsWith('book_')).map((r) => S.res[r.id]).join('/')}`);
   }
-  if (ETT.S.goals.eternal) break;
+  if (ETT.S.goals.eternal && !maxEternities) break;
+  if (maxEternities && ETT.canPrestige(ETT.def('eternity'))) {
+    ETT.prestige('eternity');
+    target = null;
+    for (let k = 0; k < 50; k++) { const n = R.treeNodes.filter((x) => ETT.canBuyNode(x)).sort((a, b) => a.cost.amount - b.cost.amount)[0]; if (!n) break; ETT.buyNode(n.id); }
+    ETT.buyMax('epMult');
+    if (ETT.S.prestige.eternity >= maxEternities) break;
+  }
 }
 log('catalysts used: ' + JSON.stringify(used));
 log('done');

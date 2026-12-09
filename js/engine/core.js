@@ -74,7 +74,7 @@
 
   ETT.freshState = function () {
     const s = { version: 1, ach: {}, goals: {}, unlocked: {}, seen: {},
-      stats: { played: 0, layerTime: {}, totals: {}, best: {} }, settings: { confirmPrestige: true, autoPrestige: {} }, lastTick: Date.now() };
+      stats: { played: 0, layerTime: {}, totals: {}, best: {} }, settings: { confirmPrestige: true, autoPrestige: {}, autobuy: {} }, lastTick: Date.now() };
     for (const k in KIND) if (KIND[k].slot) s[KIND[k].slot] = {};
     for (const k in ETT.extraState) s[k] = ETT.extraState[k]();
     R.all.forEach((d) => { if (slotOf(d)) s[slotOf(d)][d.id] = freshEntry(d); });
@@ -105,6 +105,7 @@
     s.stats.best = Object.assign({}, (loaded.stats || {}).best);
     Object.assign(s.settings, loaded.settings || {});
     s.settings.autoPrestige = Object.assign({}, (loaded.settings || {}).autoPrestige);
+    s.settings.autobuy = Object.assign({}, (loaded.settings || {}).autobuy);
     s.lastTick = loaded.lastTick || Date.now();
     // JSON turns Infinity/NaN into null — repair numbers
     for (const k in s.res) if (typeof s.res[k] !== 'number' || Number.isNaN(s.res[k])) s.res[k] = U.MAX;
@@ -205,7 +206,12 @@
   function countOf(d) { return d.kind === 'generators' ? ETT.S.gen[d.id].bought : ETT.S.upg[d.id]; }
   ETT.countOf = countOf;
   ETT.isMaxed = (d) => d.kind === 'upgrades' && countOf(d) >= d.maxLevel;
-  ETT.costAt = (d, n) => U.costAt(d.cost, n) * ETT.stat(`cost.${d.id}.mult`);
+  // cost.<id>.mult scales the whole price; cost.<id>.scale scales the per-step growth (mult)
+  ETT.costAt = (d, n) => {
+    const sc = ETT.stat(`cost.${d.id}.scale`);
+    const c = sc === 1 ? d.cost : Object.assign({}, d.cost, { mult: d.cost.mult * sc });
+    return U.costAt(c, n) * ETT.stat(`cost.${d.id}.mult`);
+  };
   ETT.cost = (d) => (ETT.isMaxed(d) ? Infinity : ETT.costAt(d, countOf(d)));
   ETT.canAfford = (d) => ETT.isUnlocked(d) && !ETT.isMaxed(d) && ETT.S.res[d.cost.currency] >= ETT.cost(d);
 
@@ -245,6 +251,23 @@
     }
     if (bought) ETT.emit('buy', { def: null, n: bought });
     return bought;
+  };
+
+  // ---------------------------------------------------------------- autobuyers
+  // Content sets ETT.config.autobuy = { unlock(g) }. Every generator/upgrade with autobuy !== false gets a toggle (on by default).
+  ETT.config = ETT.config || {};
+  ETT.autobuyUnlocked = () => !!(ETT.config.autobuy && ETT.config.autobuy.unlock(g));
+  ETT.canAutobuy = (d) => (d.kind === 'generators' || d.kind === 'upgrades') && d.autobuy !== false && (d.kind === 'generators' || d.maxAll);
+  ETT.autobuyOn = (d) => ETT.S.settings.autobuy[d.id] !== false;
+  ETT.runAutobuyers = function () {
+    if (!ETT.autobuyUnlocked()) return;
+    const list = R.all.filter((d) => ETT.canAutobuy(d) && ETT.autobuyOn(d));
+    for (let i = 0; i < 100000; i++) { // cheapest first, like Max All
+      let best = null, bc = Infinity;
+      for (const d of list) { if (!ETT.canAfford(d)) continue; const c = ETT.cost(d); if (c < bc) { bc = c; best = d; } }
+      if (!best) break;
+      buyOne(best);
+    }
   };
 
   // ---------------------------------------------------------------- resources
@@ -306,15 +329,19 @@
     R.prestiges.forEach((p) => { if ((p.resetBy || []).includes(layerId)) ETT.S.stats.layerTime[p.id] = 0; });
     ETT.invalidate();
   };
+  /** Optional prestige currency: gain: { resource, amount(g) } */
+  ETT.prestigeGain = (d) => (d.gain ? Math.max(0, d.gain.amount(g)) : 0);
   ETT.prestige = function (id) {
     const d = ETT.def(id);
     if (!ETT.canPrestige(d)) return false;
     const time = ETT.S.stats.layerTime[id];
+    const gain = ETT.prestigeGain(d); // computed before the reset wipes what it is based on
     ETT.S.prestige[id]++;
     const key = `fastest.${id}`;
     if (!ETT.S.stats.best[key] || time < ETT.S.stats.best[key]) ETT.S.stats.best[key] = time;
     ETT.resetLayer(id);
-    ETT.emit('prestige', { def: d, count: ETT.S.prestige[id], time });
+    if (gain) ETT.addRes(d.gain.resource, gain);
+    ETT.emit('prestige', { def: d, count: ETT.S.prestige[id], time, gain });
     return true;
   };
 
@@ -362,6 +389,7 @@
     }
 
     for (const f of ETT.tickHooks) f(dt);
+    ETT.runAutobuyers();
 
     // automatic prestige (opt-in toggle once the layer's auto.unlock is met)
     for (const d of R.prestiges) {
