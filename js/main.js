@@ -24,6 +24,7 @@
     const now = Date.now();
     let dt = (now - last) / 1000;
     last = now;
+    if (ETT.debug) dt *= ETT.debug.speed; // debug mode game speed
     if (dt > 1) ETT.simulate(Math.min(dt, OFFLINE_CAP)); // tab was throttled in the background
     else ETT.tick(dt);
     ETT.ui.update();

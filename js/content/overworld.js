@@ -1,60 +1,34 @@
 /*
- * CONTENT: The Overworld — Diamonds (the Antimatter Dimensions "Infinity Power" slot). Needs Break Infinity.
- *  - Mining gear is traded from villagers for emeralds and forms its own cascade; Iron Pickaxes dig Diamonds.
- *  - Diamonds multiply ALL production by diamonds^diamond.exp. They stop at 1e308 — the diamond wall.
+ * CONTENT: The Overworld — what you do with diamonds after Break Infinity.
+ *  - Diamonds come from Eternity (eternity.js) and stop at 1e308 — the diamond wall.
  *  - Enchanting (paid in diamonds, levels I–V) and a Jukebox with music discs (a small bonus).
- *  - 1e308 diamonds crush into 1 Obsidian: diamonds, gear AND an Eternity-style reset. 10 Obsidian light the Nether Portal.
- * Diamonds and gear survive Eternity; enchants, discs and obsidian are permanent.
+ *  - 1e308 diamonds crush into 1 Obsidian (diamonds AND an Eternity-style reset). 10 Obsidian light the Nether Portal.
+ * Enchants, discs and obsidian are permanent.
  */
 (function () {
   const D = ETT.define;
-  const BAL = Object.assign({
-    exp: 2, tierRate: 0.2, buyMult: 2, diamondCap: ETT.util.MAX, obsidianMult: 10, portalCost: 10,
-  }, ((globalThis.ETT_TUNE || {}).overworld || {}));
+  const BAL = Object.assign({ obsidianMult: 10, portalCost: 10 },
+    ((globalThis.ETT_TUNE || {}).overworld || {}));
   const broken = (g) => g.get('breakInfinity') >= 1;
   const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+  const obsidianBonus = (n, g) => Math.pow(BAL.obsidianMult, n * (1 + g.stat('obsidian.power', 0)));
 
-  // ------------------------------------------------------------ Diamonds & Obsidian
-  const diamondMult = (g) => g.B(g.get('diamond')).max(1).pow(g.stat('diamond.exp', BAL.exp));
-  D.resource({
-    id: 'diamond', name: 'Diamonds', short: 'Dia', icon: '💎', cls: 'diamond', resetBy: ['crush'],
-    unlock: broken, cap: () => BAL.diamondCap,
-    effects: [{ stat: 'gen.all.mult', value: (n, g) => diamondMult(g) }],
-    describe: (n, g) => `All production ×${g.fmt(diamondMult(g))}`,
-  });
   D.resource({
     id: 'obsidian', name: 'Obsidian', short: 'Obs', icon: '🟪', cls: 'obsidian',
     unlock: (g) => g.get('obsidian') > 0 || g.get('crush') >= 1,
   });
 
-  // ------------------------------------------------------------ Mining gear (villager trades, emeralds)
-  const TIERS = [
-    { id: 'ironPickaxe', name: 'Iron Pickaxe', icon: '⛏️', desc: 'Sold by the Toolsmith. Digs Diamonds.', target: 'diamond', rate: 1, cost: ['1e310', 1e3] },
-    { id: 'miner', name: 'Villager Miner', icon: '🧑‍🌾', desc: 'A villager who swings Iron Pickaxes all day. Makes more of them.', target: 'ironPickaxe', cost: ['1e340', 1e4] },
-    { id: 'mineshaft', name: 'Mineshaft', icon: '🕳️', desc: 'Abandoned tunnels full of villager miners.', target: 'miner', cost: ['1e420', 1e5] },
-    { id: 'quarry', name: 'Quarry', icon: '🏗️', desc: 'Strips the world down to bedrock. Opens Mineshafts.', target: 'mineshaft', cost: ['1e550', 1e6] },
-  ];
-  TIERS.forEach((t) => D.generator({
-    id: t.id, panel: 'mine', name: t.name, icon: t.icon, desc: t.desc,
-    unlock: (g) => broken(g) && g.B(g.best('emerald')).gte(t.cost[0]), lockText: `Reach ${t.cost[0]} emeralds to trade for it.`,
-    cost: { currency: 'emerald', base: t.cost[0], mult: t.cost[1], step: 1 },
-    produces: { target: t.target, rate: t.rate || BAL.tierRate },
-    milestone: { every: 1, mult: BAL.buyMult },
-    allStat: 'mine.all.mult', // NOT gen.all.mult: Diamonds feed that, so they would boost themselves
-    resetBy: ['crush'], maxAll: false,
-  }));
-
   // ------------------------------------------------------------ Enchanting (diamonds, I–V)
   const ENCHANTS = [
-    { id: 'enchEfficiency', name: 'Efficiency', icon: '⛏️', desc: 'Mining gear ×3 per level.', cost: [1e3, 1e8],
-      effects: [{ stat: 'mine.all.mult', value: (l) => Math.pow(3, l) }], show: (l) => `Gear ×${Math.pow(3, l)}` },
+    { id: 'enchEfficiency', name: 'Efficiency', icon: '⛏️', desc: 'Diamonds from Eternity ×3 per level.', cost: [1e3, 1e8],
+      effects: [{ stat: 'diamond.gain', value: (l) => Math.pow(3, l) }], show: (l) => `Diamonds ×${Math.pow(3, l)}` },
     { id: 'enchFortune', name: 'Fortune', icon: '🍀', desc: 'Diamond effect exponent +0.25 per level.', cost: [1e10, 1e20],
-      effects: [{ stat: 'diamond.exp', op: 'add', value: (l) => 0.25 * l }], show: (l, g) => `Diamonds ^${g.stat('diamond.exp', BAL.exp)}` },
-    { id: 'enchLooting', name: 'Looting', icon: '🗡️', desc: 'Eternal Points ×2 per level.', cost: [1e20, 1e25],
-      effects: [{ stat: 'ep.gain', value: (l) => Math.pow(2, l) }], show: (l) => `EP ×${Math.pow(2, l)}` },
+      effects: [{ stat: 'diamond.exp', op: 'add', value: (l) => 0.25 * l }], show: (l, g) => `Diamond effect ^${ETT.diamondExp(g)}` },
+    { id: 'enchLooting', name: 'Looting', icon: '🗡️', desc: 'Butcher trade rate ×1e10 per level.', cost: [1e20, 1e25],
+      effects: [{ stat: 'butcher.eff', value: (l) => Math.pow(1e10, l) }], show: (l) => `Trade ×1e${10 * l}` },
     { id: 'enchSharpness', name: 'Sharpness', icon: '⚔️', desc: 'Trap Towers ^1.02 per level.', cost: [1e30, 1e30],
       effects: [{ stat: 'gen.tt.mult', op: 'pow', value: (l) => Math.pow(1.02, l) }], show: (l) => `Trap Towers ^${Math.pow(1.02, l).toFixed(3)}` },
-    { id: 'enchMending', name: 'Mending', icon: '❤️‍🩹', desc: 'Obsidian boosts gear twice as hard.', cost: [1e100, 1], max: 1,
+    { id: 'enchMending', name: 'Mending', icon: '❤️‍🩹', desc: 'Obsidian boosts diamonds twice as hard.', cost: [1e100, 1], max: 1,
       effects: [{ stat: 'obsidian.power', op: 'add', value: (l) => l }], show: (l) => (l ? 'Obsidian bonus squared' : '') },
   ];
   ENCHANTS.forEach((e) => D.upgrade({
@@ -67,7 +41,7 @@
   D.upgrade({
     id: 'enchTable', panel: 'enchanting', name: 'Enchanting Table', icon: '📖',
     desc: 'Unlocks enchantments. Enchantment levels go from I to V.',
-    unlock: (g) => g.B(g.best('diamond')).gte(1),
+    unlock: broken,
     cost: { currency: 'diamond', base: 100, mult: 1 }, maxLevel: 1, autobuy: false,
     describe: (l) => (l ? 'Built.' : ''),
   });
@@ -103,13 +77,13 @@
   // ------------------------------------------------------------ Obsidian (1e308 diamonds) → Nether Portal
   D.prestige({
     id: 'crush', panel: 'obsidianPanel', name: 'Mine Obsidian', icon: '🟪',
-    desc: 'Pour lava over a diamond wall. Diamonds, mining gear and everything an Eternity resets are gone — EP, the tree, enchantments and discs stay. You get 1 Obsidian.',
+    desc: 'Pour lava over a diamond wall. Your diamonds and everything an Eternity resets are gone — the tree, Break Infinity, enchantments and discs stay. You get 1 Obsidian.',
     alsoResets: ['eternity'],
     unlock: broken,
-    requirement: () => ({ id: 'diamond', by: 'resource', need: BAL.diamondCap }),
+    requirement: (g) => ({ id: 'diamond', by: 'resource', need: ETT.def('diamond').cap(g) }),
     gain: { resource: 'obsidian', amount: () => 1 },
-    effects: [{ stat: 'mine.all.mult', value: (n, g) => Math.pow(BAL.obsidianMult, n * (1 + g.stat('obsidian.power', 0))) }],
-    describe: (n, g) => [`+1 Obsidian`, `Every Obsidian ever mined: gear ×${BAL.obsidianMult}` + (n ? ` (now ×${g.fmt(Math.pow(BAL.obsidianMult, n * (1 + g.stat('obsidian.power', 0))))})` : '')],
+    effects: [{ stat: 'diamond.gain', value: (n, g) => obsidianBonus(n, g) }],
+    describe: (n, g) => [`+1 Obsidian`, `Every Obsidian ever mined: diamonds ×${BAL.obsidianMult}` + (n ? ` (now ×${g.fmt(obsidianBonus(n, g))})` : '')],
     rewardTitle: 'Reward:', actionLabel: () => 'Mine 1 Obsidian',
     countLabel: (n) => `Obsidian mined: ${n}`,
     hideCountAtZero: true,

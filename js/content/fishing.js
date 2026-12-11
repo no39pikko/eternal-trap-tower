@@ -7,9 +7,9 @@
 (function () {
   const D = ETT.define;
   const UNLOCK_WORLD = 6;      // prestige count → "World 7"
-  const AUTO_WORLD = 11;       // auto-fishing rod upgrade appears at "World 12"
   const BOOK_RESET = ['sacrifice'];
   const TUNE = (globalThis.ETT_TUNE || {}).fishing || {};
+  const AUTO_ROD = Object.assign({ base: 1e6, mult: 1e5 }, TUNE.autoRod); // bought with diamonds (after Break Infinity)
   const BM = Object.assign({ looting: 1.5, fortune: 1.5, efficiency: 1.5 }, TUNE.books); // per-level multipliers
 
   // ------------------------------------------------------------ materials
@@ -70,9 +70,10 @@
 
   D.upgrade({
     id: 'autoRod', panel: 'pond', name: 'Auto-Fishing Rod', icon: '🪝',
-    desc: 'Fishes on its own (Good catches only). Levels speed it up.',
-    unlock: (g) => g.get('world') >= AUTO_WORLD,
-    cost: { currency: 'emerald', base: 1e100, mult: 1e10 },
+    desc: 'Fishes on its own (Good catches only). Levels speed it up. Paid in diamonds.',
+    unlock: (g) => g.get('breakInfinity') >= 1,
+    cost: { currency: 'diamond', base: AUTO_ROD.base, mult: AUTO_ROD.mult },
+    autobuy: false,
     maxLevel: 10,
     describe: (lvl) => (lvl ? `One catch every ${ETT.util.fmt(30 * Math.pow(0.8, lvl - 1))}s` : 'Not built yet'),
     // kept through New World (fishing progress is never reset by worlds)

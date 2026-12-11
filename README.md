@@ -25,10 +25,11 @@ js/content/  ← ゲームの中身はすべてここ（データ定義）
   world.js     New World（1層目のプレステージ）とバランス定数 BAL
   catalysts.js スポナー触媒 I〜V（World 5 解禁、IV〜V はクリスタルが必要）
   fishing.js   釣り（World 7 解禁）・エンチャント本・素材・Auto-Fishing Rod
-  eternity.js  Eternity（2層目）・EP・Eternity Tree・Break Infinity
+  design.js    TT の設計図（11×11）：床・壁・くぼみ・穴・水源、モンスター（ゾンビ／スケルトン）と効率の基準
+  eternity.js  Eternity（2層目）・ダイヤモンド（AD の Infinity Point 相当）・Eternity Tree・Break Infinity
   farm.js      農業（Eternity 1 解禁）：骨→骨粉→作物→農家に売る／作物で畑を強化
-  overworld.js Overworld（Break Infinity 後）：村人からエメラルドで買う採掘4段 → ダイヤ（AD の Infinity Power 相当、1e308 で頭打ち）
-               エンチャント（I〜V）／ジュークボックス（WebAudio で曲が鳴る・おまけ）／黒曜石（1e308 ダイヤ→1）→ 10個でネザーポータル
+  overworld.js Overworld（Break Infinity 後）：ダイヤの使い道。エンチャント（I〜V）／ジュークボックス（WebAudio で曲が鳴る・おまけ）
+               ダイヤは 1e308 で頭打ち → 黒曜石（1e308 ダイヤ→1、Eternity 相当のリセット付き）→ 10個でネザーポータル
   achievements.js  実績と最終ゴール
   layout.js    タブとパネルの配置
 js/ui/ui.js  ← レジストリから画面を自動生成する汎用UI
@@ -101,7 +102,8 @@ ETT.define.upgrade({
 - 1e308 を超えうる計算は `g.B(x).mul(y).pow(z)` / `.gte('1e1000')` を使う（`Math.pow` だと Infinity になる）
 - Break Infinity 前は `ETT.config.cap` で全量を 1.8e308 に止める
 - セーブは 1e300 までは number、超えたら `"1.5e4000"` 文字列。古いセーブ（Infinity→null）も読める
-- 別系統のカスケード（採掘）は `allStat: 'mine.all.mult'` で gen.all.mult から切り離す（自己増幅ループ防止）
+- 別系統のカスケードを作るときは generator に `allStat: '<別の stat>'` を書いて gen.all.mult から切り離す（自己増幅ループ防止）
+- resource の `formerIds: ['旧id']`：旧セーブの値を新しい id に足し込む（EP → ダイヤの移行で使用）
 - 資源ごとの上限：resource に `cap(g)` を書くとその値で止まる（ダイヤの 1e308 の壁）
 - upgrade に `action: { label, run, show }` を書くと追加ボタンが出る（ディスクの再生）。disc: { bpm, wave, notes } は js/ui/music.js が鳴らす
 - prestige の表示文言：`rewardTitle`, `actionLabel(n, g)`
@@ -119,6 +121,13 @@ ETT.define.upgrade({
   ツリー完成→Break Infinity が約4時間（Eternity 22前後）、その後 2.3時間で 1e324 → 1e900 前後（毎時 +250桁くらい）。
   （Overworld の数値はシミュレーション結果で調整中）
 
+## デバッグモード
+
+`index.html?debug` で開くと右下にデバッグパネルが出ます（セーブは別枠なので本番セーブに影響なし）。
+- 速度 ×1/×10/×100/×1000、時間スキップ（+1m〜+10h）
+- プリセット（World 2 / 5 / 7、1e308 直前、Eternity 後、Break 後、Overworld 中盤、黒曜石9個）
+- 任意の資源・プレステージ回数・アップグレード・ジェネレータ・ツリーノードを直接設定（定義から自動で一覧化）
+
 #### 触媒・釣り追加前の記録
 - World 2 まで約13分、以降1ワールド7〜14分
 - World 20 前後（約3.5時間）から Galaxy 効果で雪だるま化 → World 20 で Auto New World 解放
@@ -130,3 +139,17 @@ ETT.define.upgrade({
 
 ## 既知の制約
 - Big の指数部は double なので上限は約 1e(9e15)。それ以上（e308 の e308 乗）は別実装が要る
+
+## 設計（Design タブ）
+
+- 11×11 の床にブロックを置く。ブロックが増えるほど次の1個が高くなる（`costGrowth`）。素材は表示のみ（未消費）
+- モンスターは乾いた床1マスごとに確率で湧く（穴やくぼみを増やすと湧きが減る）。同時に存在できるのは `mobCap` 体まで
+- ゾンビ：遅いランダムウォーク、穴に落ちる → 腐肉。スケルトン：穴を避ける、水で流されたときだけ落ちる → 骨
+- 水は水源から7マス、くぼみ（channel）の中だけを流れる。くぼみに落ちたモンスターは上がれない
+- 設計の効率 = 20分ぶんの決定的シミュレーションで測った処理数/分（js/engine/design.js）
+- TT は「建った時点の設計」の効率で生産する（既存 TT は平均で保持、設計変更は以降の TT にだけ効く）
+- 盤面は最初から 11×11 全域に置ける（制限はブロック単価の上昇だけ。予算が少なければ細長い設計になる）。空マスは何もない場所で、乾いた床も設置が必要。最初は 3×3 の床＋中央の穴が無料
+- 設計は New World・Eternity でリセットされない（それ以上の拡張はダイヤ以降の想定。engine は `area(g)` に対応済み）
+- スケルトンは最初の Eternity まで湧かない（mob の `unlock`）
+- 効率 ×1 = 35体/分（`refKpm`）。初期設計は ×0.18、11×11 に穴を1マスおきに並べると約 ×1.4
+- generator の produces に `rateStat` を書くとその stat が生産率に掛かる

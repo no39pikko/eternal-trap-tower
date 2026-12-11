@@ -121,6 +121,11 @@
       if (r.id in s.stats.totals) s.stats.totals[r.id] = B(s.stats.totals[r.id]);
       s.stats.best[r.id] = B(s.stats.best[r.id] || 0);
     }
+    // a resource may list formerIds: amounts saved under an old id are added to it (content renames)
+    for (const r of R.resources) for (const old of r.formerIds || []) {
+      const v = (loaded.res || {})[old];
+      if (v != null && !(old in s.res)) s.res[r.id] = s.res[r.id].add(B(v));
+    }
     for (const f of ETT.reviveHooks) f(s);
     return s;
   };
@@ -209,12 +214,14 @@
   ETT.genMult = (d) => ETT.milestoneMult(d).mul(ETT.stat(`gen.${d.id}.mult`)).mul(ETT.stat(d.allStat || 'gen.all.mult'));
   ETT.output = (d) => ETT.S.gen[d.id].amount.mul(ETT.genMult(d));
 
-  /** A generator's active outputs. produces: { target, rate } or an array of them, each with an optional unlock(g). */
+  /** A generator's active outputs. produces: { target, rate, rateStat? } or an array of them, each with an optional unlock(g).
+   *  rateStat: the rate is also multiplied by that stat (e.g. a design's measured kills). */
   ETT.outputsOf = (d) => (d.produces ? [].concat(d.produces).filter((p) => !p.unlock || p.unlock(g)) : []);
+  ETT.prodRate = (p) => B(p.rate).mul(p.rateStat ? ETT.stat(p.rateStat) : 1);
   /** Per-second production flowing into `targetId` from all generators. */
   ETT.rateOf = function (targetId) {
     let r = Big.ZERO;
-    for (const d of R.generators) for (const p of ETT.outputsOf(d)) if (p.target === targetId) r = r.add(ETT.output(d).mul(p.rate));
+    for (const d of R.generators) for (const p of ETT.outputsOf(d)) if (p.target === targetId) r = r.add(ETT.output(d).mul(ETT.prodRate(p)));
     return r;
   };
 
@@ -396,7 +403,7 @@
     const deltas = [];
     for (const d of R.generators) {
       if (!d.produces || S.gen[d.id].amount.isZero()) continue;
-      for (const p of ETT.outputsOf(d)) deltas.push([p.target, ETT.output(d).mul(p.rate * dt)]);
+      for (const p of ETT.outputsOf(d)) deltas.push([p.target, ETT.output(d).mul(ETT.prodRate(p)).mul(dt)]);
     }
     for (const [target, amt] of deltas) {
       const td = ETT.def(target);

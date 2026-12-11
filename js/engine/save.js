@@ -3,10 +3,11 @@
   const ETT = (globalThis.ETT = globalThis.ETT || {});
   const KEY = 'eternal-trap-tower-save-v1';
 
+  const key = () => globalThis.ETT_SAVE_KEY || KEY; // debug mode uses its own slot
   const store = {
-    get() { try { return globalThis.localStorage ? localStorage.getItem(KEY) : null; } catch (e) { return null; } },
-    set(v) { try { if (globalThis.localStorage) localStorage.setItem(KEY, v); return true; } catch (e) { return false; } },
-    del() { try { if (globalThis.localStorage) localStorage.removeItem(KEY); } catch (e) { /* ignore */ } },
+    get() { try { return globalThis.localStorage ? localStorage.getItem(key()) : null; } catch (e) { return null; } },
+    set(v) { try { if (globalThis.localStorage) localStorage.setItem(key(), v); return true; } catch (e) { return false; } },
+    del() { try { if (globalThis.localStorage) localStorage.removeItem(key()); } catch (e) { /* ignore */ } },
   };
 
   const enc = (s) => btoa(unescape(encodeURIComponent(s)));

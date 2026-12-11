@@ -21,7 +21,7 @@ ETT.init(null);
 const dt = 0.5;
 let t = 0, lastClick = 0, lastLog = 0, lastFish = 0, lastGain = ETT.B(1);
 const log = (msg) => console.log(`[${U.fmtTime(t).padStart(10)}] ${msg}`);
-ETT.on('prestige', ({ def, count, time, gain }) => { if (def.id === 'eternity') log(`=== ETERNITY ${count} (took ${U.fmtTime(time)}, +${U.fmt(gain)} EP, total EP ${U.fmt(ETT.S.res.ep)})`); else if (!quiet || maxEternities === 0) log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`); });
+ETT.on('prestige', ({ def, count, time, gain }) => { if (def.id === 'eternity') log(`=== ETERNITY ${count} (took ${U.fmtTime(time)}, +${U.fmt(gain)} dia, total ${U.fmt(ETT.S.res.diamond)})`); else if (!quiet || maxEternities === 0) log(`WORLD ${count + 1}  (run took ${U.fmtTime(time)})`); });
 ETT.on('goal', (gl) => log(`*** GOAL "${gl.name}" reached ***`));
 if (!quiet) ETT.on('achievement', (a) => log(`  ach: ${a.name}`));
 const used = {};
@@ -65,6 +65,21 @@ function catalystBot() {
 }
 ETT.on('prestige', () => { target = null; ETT.S.conv.butcher.auto = true; });
 
+// ---- design bot: floor everywhere, holes on every odd/odd cell (best zombie layout), built outward from the center
+function designBot() {
+  if (process.env.SIM_NODESIGN === '1') return;
+  const d = ETT.def('tower'), grid = ETT.designGrid('tower');
+  const want = (x, y) => (x % 2 === 1 && y % 2 === 1 ? 'hole' : 'floor');
+  const todo = [];
+  for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) if (ETT.designInArea(d, x, y) && grid[y][x] !== want(x, y)) todo.push([x, y, want(x, y)]);
+  if (!todo.length) return;
+  todo.sort((a, b) => Math.hypot(a[0] - 5, a[1] - 5) - Math.hypot(b[0] - 5, b[1] - 5));
+  const cost = ETT.designPlaceCost('tower', ...todo[0]);
+  if (ETT.S.res.emerald.gte(cost.mul(20))) ETT.designPlace('tower', ...todo[0]);
+}
+let designDoneLogged = false;
+ETT.on('design', () => { const n = ETT.designBlockCount('tower'); if (n >= (designDoneLogged || 0) + 20 || n === 121) { designDoneLogged = n; log(`*** design ${n} blocks: ${JSON.stringify(ETT.designMeasure('tower').kpm)}`); } });
+
 while (t < hours * 3600) {
   ETT.tick(dt); t += dt;
   const auto = ETT.autoUnlocked(ETT.def('butcher'));
@@ -77,11 +92,12 @@ while (t < hours * 3600) {
     ETT.activityResult('fishing', Math.random() < 0.3 ? 'perfect' : Math.random() < 0.85 ? 'good' : 'miss');
   }
   ETT.maxAll();
+  designBot();
   // Overworld bot: diamonds → enchants / jukebox / discs (cheapest first), crush at the wall, light the portal
   if (ETT.S.upg.breakInfinity >= 1) {
     const dShop = R.upgrades.filter((d) => d.cost.currency === 'diamond');
     for (let k = 0; k < 50; k++) { const c = dShop.filter((d) => ETT.isUnlocked(d) && ETT.canAfford(d)).sort((x, y) => ETT.cost(x).cmp(ETT.cost(y)))[0]; if (!c) break; ETT.buy(c.id, 1); }
-    if (ETT.canPrestige(ETT.def('crush'))) { ETT.prestige('crush'); log(`##### OBSIDIAN ${ETT.S.prestige.crush}  (EP ${U.fmt(ETT.S.res.ep)}, eternities ${ETT.S.prestige.eternity})`); lastGain = ETT.B(1); }
+    if (ETT.canPrestige(ETT.def('crush'))) { ETT.prestige('crush'); log(`##### OBSIDIAN ${ETT.S.prestige.crush}  (eternities ${ETT.S.prestige.eternity})`); lastGain = ETT.B(1); }
     if (ETT.isUnlocked(ETT.def('netherPortal')) && ETT.canAfford(ETT.def('netherPortal'))) { ETT.buy('netherPortal', 1); log('##### NETHER PORTAL LIT'); break; }
   }
   if (!quiet && t - lastLog >= 600) {
@@ -90,15 +106,15 @@ while (t < hours * 3600) {
     log(`EM ${U.fmt(S.res.emerald)} | W${S.prestige.world + 1} | TT ${S.gen.tt.bought}/${ETT.prestigeReq(ETT.def('world')).need} lv${S.upg.ttLevel} | Sp ${S.gen.spawner.bought} SG ${S.gen.spawnerGen.bought} | crystal ${U.fmt(S.res.crystal)} books ${R.resources.filter((r) => r.id.startsWith('book_')).map((r) => S.res[r.id]).join('/')}`);
   }
   if (ETT.S.goals.eternal && !maxEternities) break;
-  // Before Break Infinity: Eternity as soon as possible. After: when the EP gain has grown 1.5× over the last one (or 15 min passed).
+  // Before Break Infinity: Eternity as soon as possible. After: when the diamond gain has grown 1.5× over the last one (or 15 min passed).
   const broken = ETT.S.upg.breakInfinity >= 1;
   const lt = ETT.S.stats.layerTime.eternity;
   if (maxEternities && ETT.canPrestige(ETT.def('eternity')) &&
-      (!broken || (lt > 60 && ETT.epGain().gte(lastGain.mul(1.5))) || lt > 900)) {
-    const gainNow = ETT.epGain(), emNow = ETT.S.res.emerald;
+      (!broken || (lt > 60 && ETT.diamondGain().gte(lastGain.mul(1.5))) || lt > 900)) {
+    const gainNow = ETT.diamondGain(), emNow = ETT.S.res.emerald;
     ETT.prestige('eternity');
     lastGain = gainNow;
-    if (broken) log(`    em ${U.fmt(emNow)}  EP ${U.fmt(ETT.S.res.ep)}  dia ${U.fmt(ETT.S.res.diamond)}  gear ${['ironPickaxe', 'miner', 'mineshaft', 'quarry'].map((id) => ETT.S.gen[id].bought).join('/')}  obs ${ETT.S.prestige.crush}`);
+    if (broken) log(`    em ${U.fmt(emNow)}  dia ${U.fmt(ETT.S.res.diamond)}  obs ${ETT.S.prestige.crush}`);
     target = null;
     for (let k = 0; k < 50; k++) { const n = R.treeNodes.filter((x) => ETT.canBuyNode(x)).sort((a, b) => a.cost.amount - b.cost.amount)[0]; if (!n) break; ETT.buyNode(n.id); }
     ETT.buy('breakInfinity', 1);

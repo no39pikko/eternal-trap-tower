@@ -5,9 +5,9 @@
 (function () {
   const BAL = {
     reqBase: 40,           // bought Trap Towers needed for the first New World
-    reqPer: 12,            // + this per world already reached
+    reqPer: 15,            // + this per world already reached (was 12)
     reqQuad: 0,            // + this × worlds² (each world takes longer than the last, like AD galaxies)
-    ttMultPer: 2.5,        // Trap Tower output × this per world
+    ttMultPer: 1.4,        // Trap Tower output × this per world (was 2.5 → 2 → 1.6; the design is kept instead)
     builderMultPer: 1.5,   // Builders & Builder Generators × this per world
     ttLevelBasePer: 0.0055,// + to TT Level multiplier per world (Galaxy-like) ...
     ttLevelSoftcap: Infinity,    // ... softcapped past this many worlds ...

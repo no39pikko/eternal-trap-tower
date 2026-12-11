@@ -74,7 +74,7 @@
         setText(amount, U.fmtInt(st.amount) + (st.amount - st.bought >= 1 ? '' : ''));
         const into = ETT.rateOf(d.id);
         const outs = ETT.outputsOf(d);
-        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : outs.length ? outs.map((p) => `→ ${U.fmt(ETT.output(d).mul(p.rate))} ${ETT.def(p.target).short || ETT.def(p.target).name}/s`).join(' ') : '');
+        setText(rate, into > 0 ? `+${U.fmt(into)}/s` : outs.length ? outs.map((p) => `→ ${U.fmt(ETT.output(d).mul(ETT.prodRate(p)))} ${ETT.def(p.target).short || ETT.def(p.target).name}/s`).join(' ') : '');
         setText(mult, `×${U.fmt(ETT.genMult(d))}`);
         mult.title = `Milestones: ×${U.fmt(ETT.milestoneMult(d))}\n` + breakdown(`gen.${d.id}.mult`) + '\n— global —\n' + breakdown('gen.all.mult');
         setText(effect, d.describe ? d.describe(st.amount, g) : '');
@@ -275,6 +275,104 @@
 
   // ------------------------------------------------------------ timing activity (fishing)
   UI.activityAction = {};
+  // ------------------------------------------------------------ tower design (grid editor + live mob view)
+  UI.renderers.designs = (d) => {
+    const CELL = 36;
+    const EMPTY = d.empty || 'air';
+    let tool = Object.keys(d.blocks).find((b) => b !== EMPTY) || EMPTY;
+    let live = null, liveKey = '', lastT = performance.now();
+    const cv = h('canvas', { class: 'design-grid', width: d.w * CELL, height: d.h * CELL });
+    const ctx = cv.getContext('2d');
+    const palette = h('div', { class: 'design-pal' });
+    const palBtns = {};
+    for (const [id, b] of Object.entries(d.blocks)) {
+      const cost = h('span', { class: 'cost' });
+      const btn = h('button', { class: 'btn small design-tool', title: b.desc || '', onclick: () => { tool = id; } },
+        h('span', { class: 'swatch', style: `background:${b.color}` }), ` ${id === EMPTY ? 'Erase' : b.name}`, cost);
+      palBtns[id] = { btn, cost };
+      palette.append(btn);
+    }
+    const info = h('div', { class: 'design-info' });
+    const buildLabel = h('span'), buildCost = h('span', { class: 'cost' });
+    const buildBtn = h('button', { class: 'btn big', onclick: () => { msg.textContent = ETT.designBuild(d.id) ? '' : `Not enough ${ETT.def(d.cost.currency).name}.`; } }, buildLabel, buildCost);
+    const revertBtn = h('button', { class: 'btn small', title: 'Make the blueprint match what is built', onclick: () => ETT.designDraftReset(d.id) }, 'Revert to built');
+    const clearBtn = h('button', { class: 'btn small', title: 'Start the blueprint from an empty grid', onclick: () => ETT.designDraftClear(d.id) }, 'Clear blueprint');
+    const buildRow = h('div', { class: 'design-build' }, buildBtn, h('div', { class: 'row' }, revertBtn, clearBtn));
+    const kpmBox = h('div', { class: 'design-kpm' });
+    const msg = h('div', { class: 'locktext' });
+    const cellAt = (e) => { const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * cv.width / r.width / CELL), Math.floor((e.clientY - r.top) * cv.height / r.height / CELL)]; };
+    let painting = false, prev = null;
+    const placeAt = (x, y) => {
+      if (x < 0 || y < 0 || x >= d.w || y >= d.h) return;
+      if (!ETT.designInArea(d, x, y)) { msg.textContent = 'Expand the floor to build there.'; return; }
+      ETT.designDraft(d.id, x, y, tool); // drawing the blueprint is free
+      msg.textContent = '';
+    };
+    const paint = (e) => {
+      const [x, y] = cellAt(e);
+      if (prev && prev[0] === x && prev[1] === y) return;
+      // fill every cell between the last position and this one, so fast drags leave no gaps
+      const [px, py] = prev || [x, y], steps = Math.max(Math.abs(x - px), Math.abs(y - py), 1);
+      for (let i = prev ? 1 : 0; i <= steps; i++) placeAt(Math.round(px + (x - px) * i / steps), Math.round(py + (y - py) * i / steps));
+      prev = [x, y];
+    };
+    cv.addEventListener('mousedown', (e) => { painting = true; prev = null; paint(e); });
+    cv.addEventListener('mousemove', (e) => painting && paint(e));
+    addEventListener('mouseup', () => (painting = false));
+
+    function draw() {
+      const grid = ETT.designDraftGrid(d.id), built = ETT.designGrid(d.id), flow = live.flow;
+      for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) {
+        const b = d.blocks[grid[y][x]], f = flow[y][x];
+        ctx.fillStyle = b.color; ctx.fillRect(x * CELL, y * CELL, CELL, CELL);
+        if (f && !b.source && !b.kills) { ctx.fillStyle = `rgba(60,110,240,${0.8 - f.d * 0.07})`; ctx.fillRect(x * CELL, y * CELL, CELL, CELL); }
+        if (f && (f.dx || f.dy)) {
+          ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2; ctx.beginPath();
+          const cx = x * CELL + CELL / 2, cy = y * CELL + CELL / 2;
+          ctx.moveTo(cx - f.dx * 8, cy - f.dy * 8); ctx.lineTo(cx + f.dx * 8, cy + f.dy * 8); ctx.stroke();
+        }
+        // stone-style bevel like the rest of the UI
+        ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(x * CELL, y * CELL, CELL, 2); ctx.fillRect(x * CELL, y * CELL, 2, CELL);
+        ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(x * CELL, y * CELL + CELL - 2, CELL, 2); ctx.fillRect(x * CELL + CELL - 2, y * CELL, 2, CELL);
+        if (grid[y][x] !== built[y][x]) { ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(x * CELL + 3, y * CELL + 3, CELL - 6, CELL - 6); ctx.setLineDash([]); } // not built yet
+        if (!ETT.designInArea(d, x, y)) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x * CELL, y * CELL, CELL, CELL); ctx.strokeStyle = 'rgba(255,255,255,.06)'; ctx.beginPath(); ctx.moveTo(x * CELL, y * CELL + CELL); ctx.lineTo(x * CELL + CELL, y * CELL); ctx.stroke(); }
+      }
+      for (const m of live.mobs) {
+        const M = d.mobs[m.type];
+        ctx.fillStyle = '#000'; ctx.fillRect(m.x * CELL + 8, m.y * CELL + 8, CELL - 16, CELL - 16);
+        ctx.fillStyle = M.color; ctx.fillRect(m.x * CELL + 10, m.y * CELL + 10, CELL - 20, CELL - 20);
+      }
+    }
+    const el = h('div', { class: 'design' }, h('div', { class: 'design-left' }, cv, msg), h('div', { class: 'design-right' }, palette, buildRow, info, kpmBox));
+    return {
+      el, def: d,
+      visible: () => ETT.isUnlocked(d),
+      update() {
+        const grid = ETT.designDraftGrid(d.id), key = grid.map((r) => r.join(',')).join('|');
+        if (key !== liveKey) { live = ETT.designSim(d, grid, Math.random); liveKey = key; }
+        const now = performance.now(), dt = Math.min(0.25, (now - lastT) / 1000); lastT = now;
+        if (el.offsetParent) { live.step(dt); draw(); } // animate only while visible
+        const cur = d.cost.currency, changed = ETT.designDraftChanged(d.id), cost = ETT.designBuildCost(d.id);
+        for (const [id, o] of Object.entries(palBtns)) toggle(o.btn, 'on', id === tool);
+        setText(buildLabel, !changed ? 'Blueprint = built' : cost.lt(0) ? 'Build (refund) ' : 'Build ');
+        setText(buildCost, !changed ? '' : cost.lt(0) ? `+${money(cost.neg(), cur)}` : money(cost, cur));
+        buildBtn.disabled = !changed || cost.gt(ETT.S.res[cur]);
+        revertBtn.disabled = !changed;
+        const count = (gr) => Object.keys(d.blocks).filter((b) => b !== EMPTY).map((b) => [b, ETT.designTypeCount(d.id, b, gr)]);
+        const bp = count(ETT.designDraftGrid(d.id)), bt = Object.fromEntries(count(ETT.designGrid(d.id)));
+        const typeRows = bp.filter(([b, n]) => n || bt[b]).map(([b, n]) => `<tr><td><span class="swatch" style="background:${d.blocks[b].color}"></span> ${d.blocks[b].name}</td><td>${bt[b]} → <b>${n}</b></td><td class="desc">next ${money(ETT.designBlockCost(d, b, n), cur)}</td></tr>`).join('');
+        const mats = Object.entries(ETT.designMaterials(d.id)).map(([k, v]) => `${k} ×${v}`).join(', ') || 'none';
+        setHTML(info, `<div class="small-title">Blocks (built → blueprint)</div><table>${typeRows}</table><div class="desc">Draw freely — nothing is paid until you press Build. Each block type gets pricier the more of it you have; removing blocks gives that back. Materials: ${mats}</div>`);
+        const mb = ETT.designMeasure(d.id, 'draft'), mg = ETT.designMeasure(d.id), ref = ETT.designRef ? ETT.designRef() : 1;
+        const rows = ETT.designMobs(d).map((id) => { const M = d.mobs[id];
+          const avg = ETT.designAvg(d.id, id);
+          return `<tr><td><span class="swatch" style="background:${M.color}"></span> ${M.name}</td><td>blueprint <b>×${U.fmt(mb.kpm[id] / ref, 2)}</b></td><td>built ×${U.fmt(mg.kpm[id] / ref, 2)}</td><td class="desc">towers ×${U.fmt(avg / ref, 2)}</td></tr>`;
+        }).join('');
+        setHTML(kpmBox, `<div class="small-title">Simulation (blueprint: ${mb.dryCells} dry cells, max ${d.mobCap} mobs)</div><table>${rows}</table><div class="desc">The view on the left simulates the blueprint. New towers use the BUILT design; towers you already have keep their rate ("towers").</div>`);
+      },
+    };
+  };
+
   UI.renderers.activities = (d) => {
     const T = d.timing;
     const zone = h('div', { class: 'zone' }), perfect = h('div', { class: 'perfect' }), marker = h('div', { class: 'marker' });

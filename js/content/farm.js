@@ -1,6 +1,6 @@
 /*
  * CONTENT: Farming (unlocked by the first Eternity).
- * Skeletons now fall into the Trap Towers: bones = 1% of rotten flesh, and nobody buys bones.
+ * Skeletons fall into the Trap Towers (see design.js): bones follow skeleton kills, and nobody buys bones.
  * Grind bones into bone meal, fertilize crops (faster growth AND bigger harvests), sell crops to the Farmer.
  * Crops are also the currency for farm upgrades, which are permanent.
  * Bones / bone meal reset each New World; the farm, crops and upgrades only reset on Eternity (upgrades never).
@@ -15,7 +15,8 @@
   D.resource({ id: 'bonemeal', name: 'Bone Meal', icon: '🧂', header: false, inventory: true, group: 'farm', resetBy: W, desc: 'Fertilizer.' });
   // skeletons drop bones from every Trap Tower
   const tt = ETT.def('tt');
-  tt.produces = [].concat(tt.produces, { target: 'bone', rate: tt.produces.rate * BAL.boneRate, unlock: farmOpen });
+  // skeleton kills of the design (relative to the design's ×1 reference), like flesh follows zombies
+  tt.produces = [].concat(tt.produces, { target: 'bone', rate: tt.produces.rate * BAL.boneRate, rateStat: 'design.tower.skeleton', unlock: farmOpen });
 
   D.recipe({
     id: 'grindBones', panel: 'farmTools', name: 'Grind Bones', icon: '🦴',

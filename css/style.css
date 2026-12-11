@@ -232,3 +232,26 @@ h3 { font-size: 22px; margin: 14px 0 4px; color: var(--gold); }
 /* Overworld */
 .res.diamond .res-amt { color: #5ef0e6; }
 .res.obsidian .res-amt { color: #a77bff; }
+
+/* Debug mode (?debug) */
+#debug { position: fixed; right: 8px; bottom: 8px; z-index: 50; width: 340px; background: #1d1b22; border: 3px solid #e0b040; padding: 6px 8px; font-size: 14px; }
+#debug .dbg-head { display: flex; justify-content: space-between; align-items: center; color: #e0b040; }
+#debug .dbg-body > div { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+#debug select, #debug input { max-width: 100%; font-size: 13px; }
+#debug .dbg-out { color: #9fe0a0; min-height: 1em; }
+#debug.min .dbg-body { display: none; }
+
+/* Tower design */
+.design { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.design-grid { border: 3px solid; border-color: var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo); image-rendering: pixelated; cursor: crosshair; max-width: 100%; background: #000; }
+.design-right { flex: 1 1 260px; display: flex; flex-direction: column; gap: 10px; }
+.design-pal { display: flex; flex-wrap: wrap; gap: 6px; }
+.design-tool.on { outline: 3px solid var(--gold); }
+.design-tool .cost { margin-left: 6px; }
+.swatch { display: inline-block; width: 14px; height: 14px; vertical-align: middle; border: 2px solid #000; }
+.design-kpm table { border-collapse: collapse; font-size: 18px; }
+.design-kpm td { padding: 2px 10px 2px 0; }
+
+.design-build { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.design-build .row { display: flex; gap: 6px; }
+.design-info table, .design-kpm table { width: 100%; }

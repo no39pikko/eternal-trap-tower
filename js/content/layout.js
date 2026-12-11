@@ -6,6 +6,7 @@
 (function () {
   const D = ETT.define;
   D.tab({ id: 'tower', name: 'Tower' });
+  D.tab({ id: 'design', name: 'Design' });
   D.tab({ id: 'crafting', name: 'Crafting', unlock: (g) => g.get('world') >= 4 });
   D.tab({ id: 'fishing', name: 'Fishing', unlock: (g) => g.get('world') >= 6 });
   D.tab({ id: 'farm', name: 'Farm', unlock: (g) => g.get('eternity') >= 1 });
@@ -21,6 +22,10 @@
     unlock: (g) => g.get('world') >= 1 || g.bought('tt') >= 20 });
   D.panel({ id: 'butcher', tab: 'tower', title: 'The Butcher', area: 'side' });
   D.panel({ id: 'production', tab: 'tower', title: 'Production', area: 'main', maxAll: true });
+
+  // Design
+  D.panel({ id: 'designer', tab: 'design', title: 'Trap Tower Design', area: 'full',
+    desc: 'Draw a blueprint for free and watch mobs run through it, then Build it for the cost difference. Mobs spawn on dry floor; get them into a hole. Every hole is floor that no longer spawns. New Trap Towers use the built design.' });
 
   // Crafting
   D.panel({ id: 'workbench', tab: 'crafting', title: 'Crafting Table', area: 'main',
@@ -45,13 +50,11 @@
 
   // Eternity
   D.panel({ id: 'etree', tab: 'eternity', title: 'Eternity Tree', type: 'tree', tree: 'eternity',
-    desc: 'Spend Eternal Points. A node needs every node it is connected to above it. Bought nodes are permanent.' });
+    desc: 'Spend diamonds. A node needs every node it is connected to above it. Bought nodes are permanent.' });
   D.panel({ id: 'eternityShop', tab: 'eternity', title: 'Eternal Upgrades', area: 'full', include: ['epMult', 'breakInfinity'] });
   // Overworld (after Break Infinity)
-  D.panel({ id: 'mine', tab: 'overworld', title: 'Mining', area: 'main',
-    desc: 'Villagers trade mining gear for emeralds. Diamonds multiply ALL production, but stop at 1e308. Gear and diamonds survive Eternity.' });
   D.panel({ id: 'obsidianPanel', tab: 'overworld', title: 'Obsidian', area: 'side',
-    desc: '1e308 diamonds → 1 Obsidian (starts the climb over, like an Eternity). 10 Obsidian → the Nether.' });
+    desc: 'Diamonds stop at 1e308. Crush that wall into 1 Obsidian (starts the climb over, like an Eternity). 10 Obsidian → the Nether.' });
   D.panel({ id: 'enchanting', tab: 'overworld', title: 'Enchanting', area: 'main', desc: 'Paid in diamonds. Permanent.' });
   D.panel({ id: 'jukebox', tab: 'overworld', title: 'Jukebox', area: 'side' });
 
